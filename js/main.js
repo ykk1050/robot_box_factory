@@ -5,7 +5,7 @@ import { RANK_URL, RANK_ALL, TEST, rankOn, CATS, call } from './rank.js';
 import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.034';
+export const VERSION = window.BUILD || 'v1.035';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -113,6 +113,70 @@ function stepper(value, min, max, onChange, unit = '') {
 
 const markIcons = (item) => (item.fragile ? ' · 🛡' : '') + (item.cold ? ' · 🧊' : '') + (item.up ? ' · ⬆️' : '');
 
+// ---------- 인트로 영상 ----------
+// 첫 터치 뒤 재생 → 건너뛰기(같은 화면 확인 창) → 끝나면 마지막 장면 반복 → 아무 조작이나 하면 시작 화면
+const INTRO_SRC = 'video/intro.mp4', INTRO_LOOP = 1.8;
+function showIntroVideo(next) {
+  leave();
+  let done = false, started = false, looping = false, asking = false, tLoop = 0, raf = 0;
+  const vid = h('video', { class: 'iv-video', src: INTRO_SRC + '#t=0.1', playsinline: true, 'webkit-playsinline': '', preload: 'auto', disablepictureinpicture: true });
+  const gate = h('div', { class: 'iv-gate' }, h('p', { class: 'iv-title' }, '로봇 상자 공장'), h('p', { class: 'iv-touch' }, '화면을 터치하면 시작해요'));
+  const skip = h('button', { class: 'iv-skip', hidden: true }, '건너뛰기 ⏭');
+  const hint = h('p', { class: 'iv-hint', hidden: true }, '계속하려면 아무 조작이나 하세요');
+  const root = h('div', { class: 'screen iv' }, vid, gate, skip, hint);
+  const unhook = () => { removeEventListener('keydown', onKey, true); cancelAnimationFrame(raf); };
+  const finish = () => {
+    if (done) return; done = true;
+    save.introSeen = true; store();
+    try { vid.pause(); } catch (_) { /* 무시 */ }
+    unhook();
+    next();
+  };
+  cleanup = () => { done = true; try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch (_) { /* 무시 */ } unhook(); };
+  const startLoop = () => {
+    if (looping || done) return;
+    looping = true; skip.hidden = true; hint.hidden = false;
+    tLoop = Math.max(0, (vid.duration || 15) - INTRO_LOOP);
+    vid.currentTime = tLoop; vid.play().catch(() => {});
+    setTimeout(() => { if (!done) root.addEventListener('pointerdown', finish); }, 500); // 영상이 끝나는 순간의 터치는 무시
+  };
+  const tick = () => {
+    if (done) return;
+    if (looping && vid.duration && vid.currentTime >= vid.duration - 0.08) { vid.currentTime = tLoop; vid.play().catch(() => {}); }
+    raf = requestAnimationFrame(tick);
+  };
+  const start = () => {
+    if (started || done) return; started = true;
+    gate.remove(); sfx('click');
+    vid.play().then(() => { skip.hidden = false; raf = requestAnimationFrame(tick); }).catch(finish); // 재생이 막히면 바로 시작 화면으로
+  };
+  const ask = () => {
+    if (asking || done) return;
+    if (save.introSeen) { finish(); return; } // 이미 본 적 있으면 묻지 않고 바로 넘어간다
+    asking = true; vid.pause();
+    const close = () => { asking = false; ov.remove(); };
+    const ov = h('div', { class: 'overlay iv-ask' }, h('div', { class: 'card' },
+      h('h2', {}, '건너뛰시겠습니까?'),
+      h('div', { class: 'row end wrap' },
+        h('button', { class: 'btn ghost', onclick: () => { sfx('click'); close(); vid.play().catch(() => {}); } }, '계속 보기'),
+        h('button', { class: 'btn', onclick: () => { sfx('click'); close(); finish(); } }, '건너뛰기'))));
+    root.append(ov);
+  };
+  function onKey(e) {
+    if (done) return;
+    if (looping) { e.preventDefault(); finish(); return; }
+    if (!started && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); start(); }
+  }
+  gate.addEventListener('pointerdown', start);
+  skip.addEventListener('click', ask);
+  vid.addEventListener('ended', startLoop);
+  vid.addEventListener('error', finish);
+  addEventListener('keydown', onKey, true);
+  app.append(root);
+  // 영상 파일을 못 받으면(주소 오류) 막히지 않게 시작 화면으로
+  setTimeout(() => { if (!done && !started && vid.networkState === 3) finish(); }, 8000);
+}
+
 // ---------- 시작 화면 ----------
 function showTitle() {
   leave();
@@ -142,7 +206,8 @@ function showTitle() {
         h('button', { class: 'btn big ghost', onclick: () => { sfx('click'); showRanking(); } }, '🏆 랭킹')),
       h('div', { class: 'row center wrap', style: 'margin-top:10px' },
         h('button', { class: 'btn ghost' + (save.tutorialDone ? '' : ' tut-glow'), onclick: () => { sfx('click'); playDay(1, { tutorial: true }); } }, '🎓 조작 연습'),
-        h('button', { class: 'btn ghost', onclick: () => { sfx('click'); loadWork().then(() => showNetGuide()).catch(() => {}); } }, '📐 전개도 유형 11가지')),
+        h('button', { class: 'btn ghost', onclick: () => { sfx('click'); loadWork().then(() => showNetGuide()).catch(() => {}); } }, '📐 전개도 유형 11가지'),
+        h('button', { class: 'btn ghost', onclick: () => { sfx('click'); showIntroVideo(showTitle); } }, '🎬 인트로 다시 보기')),
       h('p', { class: 'muted', style: 'margin:10px 0 4px' }, `모은 돈 ${won(save.money)}`),
       save.day > 1 ? chips : null),
     creditLine()));
@@ -1625,5 +1690,5 @@ async function playDay(n, opts = {}) {
 
 if (TEST) window.__factory = { save, showTitle, playDay, showShop, music }; // F12에서 게임을 조작하지 못하게, 점검 봇(?test=1)에서만 연다
 try { sessionStorage.removeItem('rbf-reload'); } catch (_) { /* 무시 */ }
-showTitle();
+if (TEST || save.introSeen) showTitle(); else showIntroVideo(showTitle); // 점검 봇(?test=1)은 인트로 없이 시작
 setTimeout(() => loadWork().catch(() => {}), 600);
