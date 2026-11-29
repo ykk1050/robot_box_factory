@@ -430,8 +430,8 @@ button { font: inherit; color: inherit; }
 /* 인트로 영상 */
 .iv { position: relative; background: #1b140e; overflow: hidden; align-items: center; justify-content: center; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .iv-video { width: 100%; height: 100%; object-fit: contain; background: #1b140e; }
-.iv-loop { position: absolute; inset: 0; }
-.iv-loop[hidden] { display: none; }
+.iv-breath { animation: ivBreath 7s ease-in-out infinite alternate; }
+@keyframes ivBreath { from { transform: scale(1); } to { transform: scale(1.04); } }
 .iv-skip { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); min-width: 88px; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 99px; background: #000a; color: #fff; font: inherit; font-size: 17px; cursor: pointer; }
 .iv-skip[hidden], .iv-hint[hidden] { display: none; }
 .iv-hint { position: absolute; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; margin: 0; color: #fff; font-size: 16px; text-shadow: 0 2px 4px #000c; animation: ivBlink 2.4s ease-in-out infinite; pointer-events: none; }
