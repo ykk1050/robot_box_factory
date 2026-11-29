@@ -5,7 +5,7 @@ import { RANK_URL, RANK_ALL, TEST, rankOn, CATS, call } from './rank.js';
 import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.035';
+export const VERSION = window.BUILD || 'v1.036';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -114,41 +114,41 @@ function stepper(value, min, max, onChange, unit = '') {
 const markIcons = (item) => (item.fragile ? ' · 🛡' : '') + (item.cold ? ' · 🧊' : '') + (item.up ? ' · ⬆️' : '');
 
 // ---------- 인트로 영상 ----------
-// 첫 터치 뒤 재생 → 건너뛰기(같은 화면 확인 창) → 끝나면 마지막 장면 반복 → 아무 조작이나 하면 시작 화면
-const INTRO_SRC = 'video/intro.mp4', INTRO_LOOP = 1.8;
+// 바로 재생 → 건너뛰기(같은 화면 확인 창) → 끝나면 마지막 장면 반복 → 아무 조작이나 하면 시작 화면
+const INTRO_SRC = 'video/intro.mp4', INTRO_LOOP_SRC = 'video/intro-loop.mp4'; // 반복용: 마지막 1초를 거꾸로 갔다 앞으로 가는 소리 없는 영상(이음새 없음)
 function showIntroVideo(next) {
   leave();
-  let done = false, started = false, looping = false, asking = false, tLoop = 0, raf = 0;
-  const vid = h('video', { class: 'iv-video', src: INTRO_SRC + '#t=0.1', playsinline: true, 'webkit-playsinline': '', preload: 'auto', disablepictureinpicture: true });
-  const gate = h('div', { class: 'iv-gate' }, h('p', { class: 'iv-title' }, '로봇 상자 공장'), h('p', { class: 'iv-touch' }, '화면을 터치하면 시작해요'));
+  let done = false, started = false, looping = false, asking = false;
+  const vid = h('video', { class: 'iv-video', src: INTRO_SRC, playsinline: true, 'webkit-playsinline': '', preload: 'auto', disablepictureinpicture: true });
+  const loopVid = h('video', { class: 'iv-video iv-loop', src: INTRO_LOOP_SRC, playsinline: true, 'webkit-playsinline': '', preload: 'auto', muted: true, loop: true, hidden: true });
+  loopVid.muted = true;
   const skip = h('button', { class: 'iv-skip', hidden: true }, '건너뛰기 ⏭');
   const hint = h('p', { class: 'iv-hint', hidden: true }, '계속하려면 아무 조작이나 하세요');
-  const root = h('div', { class: 'screen iv' }, vid, gate, skip, hint);
-  const unhook = () => { removeEventListener('keydown', onKey, true); cancelAnimationFrame(raf); };
+  const root = h('div', { class: 'screen iv' }, vid, loopVid, skip, hint);
+  const unhook = () => removeEventListener('keydown', onKey, true);
   const finish = () => {
     if (done) return; done = true;
     save.introSeen = true; store();
-    try { vid.pause(); } catch (_) { /* 무시 */ }
+    try { vid.pause(); loopVid.pause(); } catch (_) { /* 무시 */ }
     unhook();
     next();
   };
-  cleanup = () => { done = true; try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch (_) { /* 무시 */ } unhook(); };
+  cleanup = () => { done = true; try { vid.pause(); loopVid.pause(); vid.removeAttribute('src'); vid.load(); } catch (_) { /* 무시 */ } unhook(); };
+  // 끝나면 마지막 장면 위에 반복용 영상(소리 없음)을 덮어 재생한다. 첫 장면이 같아서 화면이 튀지 않는다.
   const startLoop = () => {
     if (looping || done) return;
-    looping = true; skip.hidden = true; hint.hidden = false;
-    tLoop = Math.max(0, (vid.duration || 15) - INTRO_LOOP);
-    vid.currentTime = tLoop; vid.play().catch(() => {});
+    looping = true; skip.hidden = true; hint.hidden = false; vid.muted = true;
+    loopVid.hidden = false; loopVid.play().catch(() => {});
     setTimeout(() => { if (!done) root.addEventListener('pointerdown', finish); }, 500); // 영상이 끝나는 순간의 터치는 무시
   };
-  const tick = () => {
-    if (done) return;
-    if (looping && vid.duration && vid.currentTime >= vid.duration - 0.08) { vid.currentTime = tLoop; vid.play().catch(() => {}); }
-    raf = requestAnimationFrame(tick);
-  };
+  // 바로 재생한다. 브라우저가 소리 있는 자동 재생을 막으면 소리 없이 시작했다가 첫 터치에 소리를 켠다.
   const start = () => {
     if (started || done) return; started = true;
-    gate.remove(); sfx('click');
-    vid.play().then(() => { skip.hidden = false; raf = requestAnimationFrame(tick); }).catch(finish); // 재생이 막히면 바로 시작 화면으로
+    const ok = () => { skip.hidden = false; };
+    vid.play().then(ok).catch(() => {
+      vid.muted = true;
+      vid.play().then(() => { ok(); root.addEventListener('pointerdown', () => { vid.muted = false; }, { once: true }); }).catch(finish); // 재생이 막히면 바로 시작 화면으로
+    });
   };
   const ask = () => {
     if (asking || done) return;
@@ -165,14 +165,14 @@ function showIntroVideo(next) {
   function onKey(e) {
     if (done) return;
     if (looping) { e.preventDefault(); finish(); return; }
-    if (!started && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); start(); }
+    if (e.key === 'Escape' && asking) { e.preventDefault(); root.querySelector('.iv-ask .ghost')?.click(); }
   }
-  gate.addEventListener('pointerdown', start);
   skip.addEventListener('click', ask);
   vid.addEventListener('ended', startLoop);
   vid.addEventListener('error', finish);
   addEventListener('keydown', onKey, true);
   app.append(root);
+  start();
   // 영상 파일을 못 받으면(주소 오류) 막히지 않게 시작 화면으로
   setTimeout(() => { if (!done && !started && vid.networkState === 3) finish(); }, 8000);
 }

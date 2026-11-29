@@ -430,9 +430,8 @@ button { font: inherit; color: inherit; }
 /* 인트로 영상 */
 .iv { position: relative; background: #1b140e; overflow: hidden; align-items: center; justify-content: center; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .iv-video { width: 100%; height: 100%; object-fit: contain; background: #1b140e; }
-.iv-gate { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 12dvh; background: #1b140e66; cursor: pointer; }
-.iv-title { font-family: "Jua", sans-serif; font-size: clamp(36px, 7vw, 64px); color: #fff; margin: 0 0 10px; text-shadow: 0 3px 0 #0006; }
-.iv-touch { font-size: clamp(20px, 3vw, 26px); color: #fff; margin: 0; padding: 10px 22px; border-radius: 99px; background: #2f8f8acc; animation: ivBlink 1.6s ease-in-out infinite; }
+.iv-loop { position: absolute; inset: 0; }
+.iv-loop[hidden] { display: none; }
 .iv-skip { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); min-width: 88px; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 99px; background: #000a; color: #fff; font: inherit; font-size: 17px; cursor: pointer; }
 .iv-skip[hidden], .iv-hint[hidden] { display: none; }
 .iv-hint { position: absolute; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; margin: 0; color: #fff; font-size: 16px; text-shadow: 0 2px 4px #000c; animation: ivBlink 2.4s ease-in-out infinite; pointer-events: none; }
