@@ -5,7 +5,7 @@ import { RANK_URL, RANK_ALL, TEST, rankOn, CATS, call } from './rank.js';
 import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.039';
+export const VERSION = window.BUILD || 'v1.040';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -139,13 +139,23 @@ function showIntroVideo(next) {
     vid.pause(); vid.muted = true; vid.volume = 0; vid.classList.add('iv-breath');
     setTimeout(() => { if (!done) root.addEventListener('pointerdown', finish); }, 500); // 영상이 끝나는 순간의 터치는 무시
   };
+  // 자동 재생이 막혀도 인트로는 꼭 보이게: 큰 재생 버튼을 띄우고, 누르면(터치라서 소리도 켜짐) 재생한다
+  const askPlay = () => {
+    if (done) return;
+    const b = h('button', { class: 'iv-play' }, '▶ 터치해서 인트로 보기');
+    b.addEventListener('click', () => {
+      b.remove(); vid.muted = false;
+      vid.play().then(() => { skip.hidden = false; }).catch(finish);
+    });
+    root.append(b);
+  };
   // 바로 재생한다. 브라우저가 소리 있는 자동 재생을 막으면 소리 없이 시작했다가 첫 터치에 소리를 켠다.
   const start = () => {
     if (started || done) return; started = true;
     const ok = () => { skip.hidden = false; };
     vid.play().then(ok).catch(() => {
       vid.muted = true;
-      vid.play().then(() => { ok(); root.addEventListener('pointerdown', () => { vid.muted = false; }, { once: true }); }).catch(finish); // 재생이 막히면 바로 시작 화면으로
+      vid.play().then(() => { ok(); root.addEventListener('pointerdown', () => { vid.muted = false; }, { once: true }); }).catch(askPlay); // 자동 재생이 완전히 막힌 기기만: 시작 화면으로 넘어가지 않고 재생 버튼을 보여 준다
     });
   };
   const ask = () => {
