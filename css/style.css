@@ -433,7 +433,8 @@ button { font: inherit; color: inherit; }
 .iv-breath { will-change: transform; backface-visibility: hidden; transform: translate3d(0, 0, 0) scale(1); animation: ivBreath 18s ease-in-out infinite alternate; }
 @keyframes ivBreath { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(0, 0, 0) scale(1.02); } }
 .iv-skip { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); min-width: 88px; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 99px; background: #000a; color: #fff; font: inherit; font-size: 17px; cursor: pointer; }
-.iv-skip[hidden], .iv-hint[hidden] { display: none; }
+.iv-tip[hidden], .iv-hint[hidden] { display: none; }
+.iv-tip { position: absolute; left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom)); text-align: center; margin: 0; color: #ffffffc0; font-size: 12px; text-shadow: 0 1px 4px #000c; pointer-events: none; }
 .iv-hint { position: absolute; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; margin: 0; color: #fff; font-size: 16px; text-shadow: 0 2px 4px #000c; animation: ivBlink 2.4s ease-in-out infinite; pointer-events: none; }
 @keyframes ivBlink { 50% { opacity: .45; } }
 .iv-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-height: 64px; padding: 14px 30px; border: 0; border-radius: 99px; background: var(--teal); color: #fff; font: inherit; font-size: 24px; cursor: pointer; box-shadow: 0 4px 0 var(--teal-d); }
