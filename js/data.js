@@ -24,6 +24,10 @@ export const ITEMS = {
   icecream: { name: '아이스크림', emoji: '🍦', d: [3, 2, 2], sheet: 52, color: '#fff3e0', cold: true },
   blocks: { name: '블록 세트', emoji: '🧱', d: [6, 2, 3], sheet: 100, color: '#e57373' },
   frame: { name: '액자', emoji: '🖼️', d: [4, 5, 1], sheet: 70, color: '#bcaaa4', fragile: true, up: true },
+  // 이상한 물건(wild): 가끔 끼어드는 주문. 뚜껑을 늦게 닫으면 튀어나온다. 크기는 머그컵·케이크·우유와 같다
+  ball: { name: '통통 튀는 공', emoji: '⚽', d: [3, 3, 3], sheet: 90, color: '#fff59d', wild: 'bounce' },
+  jelly: { name: '꿈틀 젤리', emoji: '🍮', d: [4, 2, 4], sheet: 96, color: '#ffab91', wild: 'wiggle' },
+  egg: { name: '공룡 알', emoji: '🥚', d: [2, 4, 2], sheet: 64, color: '#c5e1a5', wild: 'hatch' },
 };
 
 export const CUSTOMERS = ['🐰 토끼 문구점', '🐻 곰돌이 마트', '🦊 여우 서점', '🐱 고양이 카페', '🐼 판다 장난감 가게', '🐸 개구리 꽃집', '🦉 부엉이 도서관', '🐧 펭귄 빵집'];
@@ -36,6 +40,11 @@ export const COST = { tape: 10, sticker: 50, guard: 60, foil: 40, roll: 8, glue:
 // 붙이는 방식: 🩹 테이프 상자(접은 뒤 모서리 12개에 테이프) / 🧴 본드 상자(접기 전 만나는 선분 짝을 모두 찾아 본드)
 export const GLUE_CHANCE = 0.4;
 export const GLUE_HINT = 100;
+// 재미 요소 (랭킹 서버 Code.gs도 sync.py로 같은 값을 쓴다)
+// feverNeed: 완벽한 상자를 연달아 몇 개 보내면 피버, feverSec: 피버 길이, petBonus·petMax: 동물 친구 잡기 보너스와 하루 최대 횟수,
+// truckMax: 트럭 쌓기 최대 보너스, truckFrom·wildFrom·breakFrom: 며칠째부터, wildChance: 이상한 물건 확률, breakSec: 테이프 출력기 고장 시간
+export const FUN = { feverNeed: 3, feverSec: 30, petBonus: 200, petMax: 2, truckMax: 1000, truckFrom: 2, wildFrom: 2, wildChance: 0.12, breakFrom: 3, breakSec: 60 };
+export const WILD = Object.keys(ITEMS).filter((k) => ITEMS[k].wild);
 export const EVENTS = { urgent: { chance: 0.15, from: 2 }, regular: { chance: 0.12, from: 1, tip: 500 } };
 
 // 가방: 테이프 1줄, 스티커 1장, 보호대 1개, 은박 1장이 각각 한 칸
@@ -60,7 +69,7 @@ export const DAYS = [
 export function dayConfig(n) {
   if (n <= DAYS.length) return DAYS[n - 1];
   const k = n - DAYS.length;
-  return { title: `${n}일차 근무`, items: Object.keys(ITEMS), sketch: 0.3, time: 360, every: Math.max(32, 48 - k * 2), patience: Math.max(150, 200 - k * 8), target: 12000 + k * 2500,
+  return { title: `${n}일차 근무`, items: Object.keys(ITEMS).filter((k) => !ITEMS[k].wild), sketch: 0.3, time: 360, every: Math.max(32, 48 - k * 2), patience: Math.max(150, 200 - k * 8), target: 12000 + k * 2500,
     intro: ['오늘도 주문이 쏟아져요. 지금까지 배운 솜씨를 보여 줘요!'] };
 }
 

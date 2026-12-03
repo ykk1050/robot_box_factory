@@ -438,10 +438,55 @@ export class Factory {
     p.cur = name;
   }
 
+  // 장난꾸러기 동물 친구: 재료를 물고 공장 안을 뛰어다닌다. 손가락으로 누르기 쉽게 보이지 않는 큰 공을 붙인다.
+  petMischief(icon) {
+    const p = this.pet;
+    if (!p) return false;
+    if (!p.hit) {
+      const k = 1 / (p.obj.scale.x || 1);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.75 * k, 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
+      m.position.y = 0.35 * k;
+      m.userData = { type: 'pet' };
+      p.obj.add(m);
+      p.hit = m;
+      p.top = Math.max(0.4, new THREE.Box3().setFromObject(p.obj).max.y);
+    }
+    const carry = textSprite(icon, { size: 0.42, bg: '#ffffff', ring: '#ff8a3d' });
+    this.scene.add(carry);
+    this.petRun = { x: p.obj.position.x, z: p.obj.position.z, t: 0, carry };
+    return true;
+  }
+  petCalm() {
+    if (!this.petRun) return;
+    this.scene.remove(this.petRun.carry);
+    this.petRun = null;
+  }
   // 동물 친구는 기사 뒤쪽 옆자리를 졸졸 따라간다
   _stepPet(dt) {
     const p = this.pet;
     if (!p || !this.player) return;
+    if (this.petRun) {
+      const r = this.petRun, o = p.obj.position;
+      r.t -= dt;
+      const dx = r.x - o.x, dz = r.z - o.z, d = Math.hypot(dx, dz);
+      if (d < 0.3 || r.t <= 0) {
+        // 기사 가까이, 오른쪽 칸에 가리지 않는 곳에서 뛰어다닌다
+        const pl = this.player.position;
+        r.x = Math.max(WALK.x0 + 0.3, Math.min(2.0, pl.x + (Math.random() - 0.5) * 4));
+        r.z = Math.max(WALK.z0 + 0.1, Math.min(WALK.z1 - 0.3, pl.z - 0.3 - Math.random() * 1.4)); // 기사보다 안쪽(화면 위쪽): 휴대폰 아래 칸에 가리지 않게
+        r.t = 2.2 + Math.random();
+      } else {
+        const sp = Math.min(1.5 * dt, d);
+        o.x += dx / d * sp; o.z += dz / d * sp;
+        let diff = Math.atan2(dx, dz) - p.obj.rotation.y;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        p.obj.rotation.y += diff * Math.min(1, dt * 10);
+        this._petPlay('Run');
+      }
+      r.carry.position.set(o.x, o.y + p.top + 0.3 + Math.abs(Math.sin(performance.now() / 110)) * 0.08, o.z);
+      p.mixer.update(dt);
+      return;
+    }
     const pl = this.player.position, ry = this.player.rotation.y;
     const tx = Math.min(WALK.x1, Math.max(WALK.x0, pl.x - Math.sin(ry) * 0.7 + Math.cos(ry) * 0.5));
     const tz = Math.min(WALK.z1 + 0.3, Math.max(WALK.z0, pl.z - Math.cos(ry) * 0.7 - Math.sin(ry) * 0.5));
@@ -662,12 +707,14 @@ export class Factory {
   _dropPreview(s) { s.mesh.removeFromParent(); s.mesh.geometry.dispose(); s.mesh.material.dispose(); }
 
   pick(cx, cy) {
-    const list = this.mode === 'walk' ? [...this.stationMeshes, this.floor] : this.pickables;
+    const list = this.mode === 'walk' ? [...(this.petRun && this.pet && this.pet.hit ? [this.pet.hit] : []), ...this.stationMeshes, this.floor] : this.pickables;
     if (!list.length) return null;
     const r = this.renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(v, this.camera);
+    // 달아나는 동물 친구는 기계·기사 뒤에 있어도 누르면 잡힌다
+    if (this.mode === 'walk' && this.petRun && this.pet && this.pet.hit && ray.intersectObject(this.pet.hit, false).length) return { type: 'pet' };
     const hits = ray.intersectObjects(list, false);
     if (!hits.length) return null;
     const u = hits[0].object.userData;
@@ -775,6 +822,8 @@ export class Factory {
       [hr / 12, mi / 60, sec / 60].forEach((v, k) => { this.clockHands[k].rotation.z = -v * Math.PI * 2; });
     }
     this._stepPet(dt);
+    this._stepEscape(dt);
+    if (this.cargoFall) this._stepCargoFall(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -798,6 +847,8 @@ export class Factory {
 
   clearWork() {
     for (const k of ['waitingItem', 'parcel']) if (this[k]) { this.scene.remove(this[k]); this[k] = null; }
+    if (this.escapee) { this.scene.remove(this.escapee.m); this.scene.remove(this.escapee.sp); this.escapee = null; }
+    this.jiggle = null;
     this.pickables = [];
     this.A = null; this.pivot = null;
   }
@@ -888,6 +939,70 @@ export class Factory {
       sp.position.set(p.x, p.y + this.itemSize[1] / 2 + 0.9, p.z);
     });
     sp.visible = false;
+  }
+
+  // 이상한 물건: 뚜껑을 닫기 전까지 상자 속에서 들썩들썩
+  itemJiggle(on) {
+    const m = this.itemMesh;
+    if (!m) return;
+    if (on) this.jiggle = { m, base: m.position.clone() };
+    else if (this.jiggle) { this.jiggle.m.position.copy(this.jiggle.base); this.jiggle.m.rotation.set(0, 0, 0); this.jiggle = null; }
+  }
+  // 뚜껑을 늦게 닫으면 물건이 튀어나와 작업대 위를 뛰어다닌다
+  async itemEscape(kind) {
+    const m = this.itemMesh, sp = this.itemSprite;
+    if (!m) return;
+    this.itemJiggle(false);
+    this.scene.attach(m);
+    this.scene.attach(sp);
+    sp.visible = true;
+    const sz = this.itemSize[1] * U;
+    this.escapee = { m, sp, kind, hop: 0, from: m.position.clone(), to: this._escSpot(), half: sz / 2, t: 0 };
+    this.shake(0.4);
+  }
+  _escSpot() {
+    // 상자 옆과 뒤쪽(카메라에서 먼 쪽)에서만 뛰어다녀야 크게 가리지 않는다
+    const side = Math.random() < 0.5 ? -1 : 1;
+    return new THREE.Vector3(side * (0.34 + Math.random() * 0.24), TABLE_Y, -0.35 + Math.random() * 0.35);
+  }
+  _stepEscape(dt) {
+    if (this.jiggle) {
+      const j = this.jiggle, t = performance.now() / 1000;
+      j.m.position.set(j.base.x + Math.sin(t * 31) * 0.12, j.base.y + Math.abs(Math.sin(t * 13)) * 0.35, j.base.z + Math.cos(t * 27) * 0.1);
+      j.m.rotation.z = Math.sin(t * 19) * 0.12;
+    }
+    const e = this.escapee;
+    if (!e || e.caught) return;
+    const hopMs = e.kind === 'bounce' ? 0.5 : e.kind === 'wiggle' ? 0.8 : 0.65;
+    e.t += dt / hopMs;
+    if (e.t >= 1) { e.t = 0; e.from = e.to; e.to = this._escSpot(); if (this.onHop) this.onHop(e.kind); }
+    const k = e.t, high = e.kind === 'bounce' ? 0.32 : e.kind === 'wiggle' ? 0.1 : 0.18;
+    e.m.position.lerpVectors(e.from, e.to, k);
+    e.m.position.y = TABLE_Y + e.half + Math.sin(k * Math.PI) * high;
+    if (e.kind === 'wiggle') { const s = 1 + Math.sin(k * Math.PI * 4) * 0.12; e.m.scale.set(U * s, U / s, U * s); }
+    else if (e.kind === 'hatch') e.m.rotation.z = Math.sin(k * Math.PI * 2) * 0.35;
+    else e.m.rotation.x += dt * 6;
+    e.sp.position.set(e.m.position.x, e.m.position.y + e.half + 0.12, e.m.position.z);
+  }
+  escapeeScreen() { return this.escapee ? this._toScreen(this.escapee.m.position.clone()) : null; }
+  // 잡으면 상자 속으로 쏙 돌아간다
+  async catchItem() {
+    const e = this.escapee;
+    if (!e || !this.rig) { this.escapee = null; return; }
+    e.caught = true;
+    const end = new THREE.Vector3(this.center[0], this.itemSize[1] / 2, this.center[2]);
+    this.rig.group.updateMatrixWorld(true);
+    const endW = this.rig.group.localToWorld(end.clone());
+    const from = e.m.position.clone();
+    e.m.rotation.set(0, 0, 0); e.m.scale.setScalar(U);
+    await this.animate(600, (t) => {
+      e.m.position.lerpVectors(from, endW, t);
+      e.m.position.y += Math.sin(t * Math.PI) * 0.3;
+      e.sp.position.set(e.m.position.x, e.m.position.y + e.half + 0.12, e.m.position.z);
+    });
+    if (this.rig) { this.rig.group.attach(e.m); this.rig.group.attach(e.sp); }
+    e.sp.visible = false;
+    this.escapee = null;
   }
 
   closeLid(ms) {
@@ -1224,6 +1339,31 @@ export class Factory {
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, s, s), new THREE.MeshLambertMaterial({ color: [0xc99560, 0xd8a86e, 0xb98550][n % 3] }));
     b.position.set(0, lvl * (s + 0.02) + s / 2, -W / 2 + s / 2 + 0.03 + row * (s + 0.04));
     this.cargo.add(b);
+  }
+
+  // 트럭 짐이 와르르: 쌓인 상자가 기울고 떨어진다. 다시 쌓으면 제자리로
+  cargoCollapse() {
+    if (!this.cargo) return;
+    this.cargoFall = this.cargo.children.map((b, i) => ({ b, home: b.position.clone(), vy: 0.6 + Math.random() * 0.8, vz: (Math.random() - 0.5) * 1.2, rx: (Math.random() - 0.5) * 6, delay: i * 0.05 }));
+    this.openDoor();
+    this.shake(1);
+  }
+  _stepCargoFall(dt) {
+    this.cargoFall.forEach((f) => {
+      if ((f.delay -= dt) > 0) return;
+      const b = f.b, s = b.geometry.parameters.height;
+      f.vy -= 9 * dt;
+      b.position.y = Math.max(s / 2, b.position.y + f.vy * dt);
+      if (b.position.y <= s / 2) { f.vy = 0; f.vz *= 0.8; f.rx *= 0.7; }
+      b.position.z += f.vz * dt;
+      b.rotation.x += f.rx * dt;
+    });
+  }
+  cargoRestack() {
+    if (!this.cargoFall) return;
+    this.cargoFall.forEach((f) => { f.b.position.copy(f.home); f.b.rotation.set(0, 0, 0); });
+    this.cargoFall = null;
+    setTimeout(() => { if (this.alive && !this.parcel) this.closeDoor(); }, 600);
   }
 
   // ---------- 출고 ----------

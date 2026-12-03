@@ -37,6 +37,9 @@ var ITEMS = {
   icecream: { d: [3, 2, 2], s: 52, cold: 1 },
   blocks: { d: [6, 2, 3], s: 100 },
   frame: { d: [4, 5, 1], s: 70, fragile: 1, up: 1 },
+  ball: { d: [3, 3, 3], s: 90, w: 1 },
+  jelly: { d: [4, 2, 4], s: 96, w: 1 },
+  egg: { d: [2, 4, 2], s: 64, w: 1 },
 };
 var DAYS = [
   { items: ['puzzle', 'mug'], time: 330, every: 70, target: 4000 },
@@ -67,6 +70,7 @@ var CONTRACTS = [
 ];
 var CONTRACT_RATE = [0, 0.06, 0.14, 0.24], CONTRACT_FROM = 2;
 var COMBO_STEP = 300, COMBO_MAX = 1500, SKETCH_PAY = 300, TRUCK_PLUS = 30, MAX_TIP = 0.3;
+var FUN = { feverNeed: 3, feverSec: 30, petBonus: 200, petMax: 2, truckMax: 1000, truckFrom: 2, wildFrom: 2, wildChance: 0.12, breakFrom: 3, breakSec: 60 };               // 재미 요소 값 (js/data.js FUN과 같아야 함: sync.py가 채운다)
 var REGULAR_TIP = 500;      // 단골 손님: 실수 없이 보내면 팁 (js/data.js EVENTS.regular.tip)
 var MAX_EVENT_SHARE = 0.5; // 급한 주문·단골 손님은 많아야 상자의 절반쯤
 var MIN_GAP = 15;          // 상자 하나를 출고하는 데 걸리는 가장 짧은 시간(초)
@@ -111,7 +115,7 @@ var H = {
 function dayConfig(n) {
   if (n <= DAYS.length) return DAYS[n - 1];
   var k = n - DAYS.length;
-  return { items: Object.keys(ITEMS), time: 360, every: Math.max(32, 48 - k * 2), target: 12000 + k * 2500, sketch: 1 };
+  return { items: Object.keys(ITEMS).filter(function (k) { return !ITEMS[k].w; }), time: 360, every: Math.max(32, 48 - k * 2), target: 12000 + k * 2500, sketch: 1 };
 }
 function payFor(it) {
   var a = it.d[0], b = it.d[1], c = it.d[2];
@@ -221,9 +225,10 @@ function submit(cls, nick, q) {
   var log = Array.isArray(q.log) ? q.log : [];
   if (log.length > maxOrders(cfg)) return fail('그날 올 수 있는 주문보다 상자가 많아요');
   var last = -MIN_GAP, maxRev = 0, chain = [], bestCombo = 0, perfect = 0, nets = {}, events = 0;
+  var streak = 0, fevUntil = -1; // 피버: 완벽한 상자를 연달아 보내면 그다음 상자부터 일정 시간 돈 2배 (출고 기록으로 다시 계산)
   for (var j = 0; j < log.length; j++) {
     var b = log[j], it = ITEMS[b.item];
-    if (!it || cfg.items.indexOf(b.item) < 0) return fail('그날 나오지 않는 물건이 있어요');
+    if (!it || (cfg.items.indexOf(b.item) < 0 && !(it.w && day >= FUN.wildFrom))) return fail('그날 나오지 않는 물건이 있어요');
     if (b.sketch && !cfg.sketch) return fail('겨냥도 주문이 없는 날이에요');
     var t = Number(b.t);
     if (!(t >= 5 && t <= cfg.time + TRUCK_PLUS + 5)) return fail('출고 시각이 근무 시간 밖이에요');
@@ -237,6 +242,8 @@ function submit(cls, nick, q) {
     if (b.ev === 'urgent') pay *= 2;                       // 급한 주문: 돈 2배
     maxRev += pay + Math.round(pay * MAX_TIP / 100) * 100 - minMaterial(it, b.seal) - area * COST.sheet;
     if (b.ev === 'regular' && Number(b.mistakes) === 0) maxRev += REGULAR_TIP;
+    if (t < fevUntil) maxRev += pay;                    // 피버: 기본 값을 한 번 더
+    if (Number(b.mistakes) === 0) { streak++; if (streak >= FUN.feverNeed && t >= fevUntil) { fevUntil = t + FUN.feverSec; streak = 0; } } else streak = 0;
     if (b.net != null) {
       var n = Number(b.net);
       if (!(n >= 1 && n <= NET_COUNT)) return fail('전개도 유형이 이상해요');
@@ -254,6 +261,11 @@ function submit(cls, nick, q) {
     if (contractCount(con, log) >= con.need) maxRev += contractReward(con, cfg.target);
   }
   if (events > Math.ceil(log.length * (con && con.kind === 'urgent' ? 0.75 : MAX_EVENT_SHARE)) + 3) return fail('특별 손님이 너무 많아요');
+  // 동물 친구 잡기·트럭 쌓기 보너스
+  var pet = Math.floor(Number(q.pet) || 0), truck = Math.floor(Number(q.truck) || 0);
+  if (pet < 0 || pet > FUN.petMax) return fail('동물 친구 보너스가 이상해요');
+  if (truck < 0 || truck > FUN.truckMax || (truck && (day < FUN.truckFrom || log.length < 3))) return fail('트럭 쌓기 보너스가 이상해요');
+  maxRev += pet * FUN.petBonus + truck;
   // 3) 매출: 기록으로 계산한 최대치를 넘으면 조작
   var earned = Math.round(Number(q.earned) || 0);
   if (earned > maxRev + 100) return fail('매출이 출고 기록보다 많아요');

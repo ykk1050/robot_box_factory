@@ -155,7 +155,7 @@ function schedule() {
 export const music = {
   start() { if (M.playing) return; Object.assign(M, { playing: true, step: 0, next: 0, bpm: 104, duck: 1 }); clearInterval(M.timer); M.timer = setInterval(schedule, 60); applyMusic(); },
   stop() { M.playing = false; clearInterval(M.timer); applyMusic(); },
-  hurry(v) { M.bpm = v ? 132 : 104; },
+  hurry(v, fever) { M.bpm = fever ? 150 : v ? 132 : 104; },
   duck(v) { const d = v ? 0.3 : 1; if (d !== M.duck) { M.duck = d; applyMusic(); } },
   get state() { return { playing: M.playing, bpm: M.bpm, duck: M.duck, step: M.step, ctx: ctx ? ctx.state : null, loaded: Object.keys(bufs).length }; },
 };

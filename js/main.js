@@ -1,11 +1,12 @@
 // 로봇 상자 공장 — 택배 주문을 받아 상자를 만들고 트럭에 실어 보내는 경영 게임
-import { ITEMS, CUSTOMERS, COST, BAG, EVENTS, GLUE_CHANCE, GLUE_HINT, OUTFITS, DECOR, DECOR_ONE, ACHIEVE, dayConfig, UPGRADES, payFor, depositFor, CONTRACTS, CONTRACT_FROM, contractReward, contractText, contractCount } from './data.js';
+import { ITEMS, CUSTOMERS, COST, BAG, FUN, WILD, EVENTS, GLUE_CHANCE, GLUE_HINT, OUTFITS, DECOR, DECOR_ONE, ACHIEVE, dayConfig, UPGRADES, payFor, depositFor, CONTRACTS, CONTRACT_FROM, contractReward, contractText, contractCount } from './data.js';
 import { sfx, pip, chime, coin, comboSound, tick, tapeStart, tapeMove, tapeStop, setAudio, music } from './sound.js';
 import { RANK_URL, RANK_ALL, TEST, rankOn, CATS, call } from './rank.js';
 import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
+import { openTruckPuzzle } from './truck.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.046';
+export const VERSION = window.BUILD || 'v1.047';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -630,6 +631,15 @@ async function playDay(n, opts = {}) {
   const contract = tutorial ? null : opts.contract || null;
   let contractDone = false;
   let rankToken = null, rankStartMsg = '';
+  // 재미 요소: 연습·점검 봇에서는 저절로 일어나지 않는다(점검은 __game.force로 일으킨다)
+  const EV_ON = !tutorial && !TEST;
+  const gameT = () => total - timeLeft;
+  let perfStreak = 0, feverUntil = -1;                       // 🔥 피버
+  let breakAt = EV_ON && n >= FUN.breakFrom ? total * (0.2 + Math.random() * 0.35) : -1, brokenUntil = -1; // 🔧 고장
+  let stationId = null;
+  let petStolen = null, petSteals = 0, petCaught = 0, petNext = 40 + Math.random() * 40; // 🐶 장난
+  let forceWild = null;                                      // 📦 이상한 물건
+  let truckDone = false, truckBonus = 0, puzzleOpen = false;  // 🚛 트럭 쌓기
   if (!tutorial && rankOn() && save.rank) call({ act: 'start', ...rankQ(), day: n }).then((r) => { if (r.ok) rankToken = r.token; else rankStartMsg = r.msg; });
 
   const say = (t, mood = 'talk') => { bubble.className = 'bubble ' + mood; bubble.textContent = t; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
@@ -651,13 +661,15 @@ async function playDay(n, opts = {}) {
   const earnEl = h('span', { class: 'pill earn' });
   const doneEl = h('span', { class: 'pill' });
   const contractEl = contract ? h('button', { class: 'pill contractpill', title: '오늘의 계약', onclick: () => say(`📜 오늘의 계약: ${contractText(contract)} (${contractDone ? '성공!' : `지금 ${Math.min(contract.need, contractCount(contract, shipLog))}/${contract.need}`}) · 보너스 ${won(contractReward(contract, cfg.target))}`) }) : null;
+  const feverEl = h('span', { class: 'pill feverpill hidden' });
+  const breakEl = h('span', { class: 'pill breakpill hidden' });
   const comboEl = h('button', { class: 'pill combo', title: '전개도 유형 보기', onclick: () => openNetGuide() });
   const coach = h('div', { class: 'coach' });
   hud.append(...[h('button', { class: 'btn ghost small', 'aria-label': '일시정지', onclick: () => { sfx('click'); pause(); } }, '⏸'),
     tutorial ? null : h('button', { class: 'btn ghost small', 'aria-label': '공장 꾸미기', onclick: () => { sfx('click'); openDecor(); } }, '🎨'),
     h('span', { class: 'pill day' }, tutorial ? '🎓 조작 연습' : `${n}일차`),
     tutorial ? coach : h('div', { class: 'timer' }, h('span', {}, '🚚'), timeBar, timeTxt),
-    tutorial ? null : earnEl, contractEl, comboEl, doneEl].filter(Boolean));
+    tutorial ? null : earnEl, contractEl, feverEl, breakEl, comboEl, doneEl].filter(Boolean));
   function openNetGuide() {
     if (over) return;
     sfx('click');
@@ -934,6 +946,12 @@ async function playDay(n, opts = {}) {
     earnEl.innerHTML = '';
     earnEl.append(h('small', {}, `받은 돈 ${won(got)} − 재료비 ${won(spent)}`), h('b', { class: earned < 0 ? 'neg' : '' }, `💰 이익 ${won(earned)} / ${won(cfg.target)}`));
     doneEl.textContent = `📦 ${done}`;
+    const fv = gameT() < feverUntil;
+    feverEl.classList.toggle('hidden', tutorial || (!fv && !perfStreak));
+    feverEl.classList.toggle('on', fv);
+    feverEl.textContent = fv ? `🔥×2 ${Math.ceil(feverUntil - gameT())}초` : `🔥 ${perfStreak}/${FUN.feverNeed}`;
+    breakEl.classList.toggle('hidden', brokenUntil < 0);
+    if (brokenUntil >= 0) breakEl.textContent = `🔧 ${Math.ceil(brokenUntil - gameT())}초`;
     if (contractEl) { contractEl.textContent = contractDone ? '📜 성공!' : `📜 ${Math.min(contract.need, contractCount(contract, shipLog))}/${contract.need}`; contractEl.classList.toggle('done', contractDone); }
     if (!tutorial && !goalHit && earned >= cfg.target) { goalHit = true; setTimeout(() => { if (!over) { banner('🎯 목표 달성!'); sfx('goal'); confetti(26); } }, 900); }
   }
@@ -1038,6 +1056,7 @@ async function playDay(n, opts = {}) {
   F.onTap = (hit) => {
     if (!hit || over || paused) return;
     if (F.mode === 'walk') {
+      if (hit.type === 'pet') { if (petStolen) petGiveBack(true); return; }
       if (hit.type === 'station') goTo(hit.id);
       else if (hit.type === 'floor') walkFloor(hit.x, hit.z);
       return;
@@ -1048,9 +1067,11 @@ async function playDay(n, opts = {}) {
   // ---------- 주문 ----------
   function spawn() {
     const first = n === 1 && orderSeq === 0;
-    const key = first ? 'puzzle' : cfg.items[Math.floor(Math.random() * cfg.items.length)];
+    let key = first ? 'puzzle' : cfg.items[Math.floor(Math.random() * cfg.items.length)];
+    if (!first && EV_ON && n >= FUN.wildFrom && Math.random() < FUN.wildChance) key = WILD[Math.floor(Math.random() * WILD.length)];
+    if (forceWild && !first && !tutorial) { key = forceWild; forceWild = null; }
     const item = ITEMS[key];
-    const sketch = !first && !tutorial && Math.random() < (cfg.sketch || 0);
+    const sketch = !first && !tutorial && !item.wild && Math.random() < (cfg.sketch || 0);
     // 특별 손님: ⚡ 급한 주문(기다리는 시간 절반, 돈 2배), ⭐ 단골 손님(실수 없이 보내면 팁)
     const r = Math.random();
     // 계약에 필요한 손님은 조금 더 자주 온다 (운이 나빠서 못 이루는 일이 없게)
@@ -1066,6 +1087,7 @@ async function playDay(n, opts = {}) {
     orders.push({ id: ++orderSeq, item, sketch, seal, ev, cust, pay: ev === 'urgent' ? base * 2 : base, dep: depositFor(item, seal), paid: 0, patience: pat, left: pat, mistakes: 0 });
     if (ev === 'urgent') say(`⚡ 급한 주문이 들어왔어요! 손님이 오래 못 기다리지만 돈을 2배로 줘요.`);
     else if (ev === 'regular') say(`⭐ 단골 손님 주문이에요! 실수 없이 보내면 팁 ${won(EVENTS.regular.tip)}을 줘요.`);
+    else if (item.wild) say(`❓ 이상한 물건 주문! ${item.emoji} ${jo(item.name, '은', '는')} 가만히 있지 않아요. 상자에 넣으면 재빨리 뚜껑을 닫아요!`);
     sfx('click');
     drawTickets();
   }
@@ -1076,8 +1098,8 @@ async function playDay(n, opts = {}) {
       if (o === active) return;
       if (!o.el) {
         o.bar = h('i');
-        o.el = h('button', { class: 'ticket' + (o.ev ? ' ev-' + o.ev : ''), onclick: () => pickOrder(o) },
-          o.ev ? h('span', { class: 'evtag' }, o.ev === 'urgent' ? '⚡ 급한 주문 ×2' : '⭐ 단골') : null,
+        o.el = h('button', { class: 'ticket' + (o.ev ? ' ev-' + o.ev : '') + (o.item.wild ? ' wild' : ''), onclick: () => pickOrder(o) },
+          o.ev ? h('span', { class: 'evtag' }, o.ev === 'urgent' ? '⚡ 급한 주문 ×2' : '⭐ 단골') : o.item.wild ? h('span', { class: 'evtag' }, '❓ 이상한 물건') : null,
           h('span', { class: 'temoji' }, o.item.emoji),
           h('span', { class: 'tbody' }, h('b', {}, o.item.name), h('small', {}, o.sketch ? '📐 겨냥도 주문' : `가로 ${o.item.d[0]} · 세로 ${o.item.d[2]} · 높이 ${o.item.d[1]}`), h('small', { class: 'seal seal-' + o.seal }, o.seal === 'glue' ? `🧴 본드 상자 +${won(COST.glueBonus)}` : '🩹 테이프 상자'), h('small', { class: 'pay' }, won(o.pay) + markIcons(o.item)), h('small', { class: 'dep' }, `선금 ${won(o.dep)}`)),
           h('span', { class: 'pat' }, o.bar));
@@ -1207,6 +1229,7 @@ async function playDay(n, opts = {}) {
       sfx('robot');
       await F.dropItem();
       if (!active || over) return;
+      if (active.item.wild && F.itemFits) { await lidRace(); if (!active || over) return; }
     }
     let fail = null;
     if (A.problem === 'overlap') { F.tintFaces([...new Set(A.overlaps.flat())], 0xff8a7a); fail = '빨간 면끼리 겹쳐요! 접었을 때 겹치는 면이 있으면 직육면체의 전개도가 될 수 없어요.'; }
@@ -1522,13 +1545,16 @@ async function playDay(n, opts = {}) {
     await F.ship();
     if (over) return;
     let pay = o.pay;
+    const tShip = Math.round(total - timeLeft);
+    const fever = !tutorial && tShip < feverUntil;
     const fast = o.left / o.patience > 0.5;
     if (o.loose) pay = Math.round(pay * 0.7 / 100) * 100;
     if (fast) pay += Math.round(o.pay * (save.up.sign ? 0.3 : 0.2) / 100) * 100;
     done++;
     money(pay - o.paid, (o.paid ? '선금 뺀 나머지' : '') + (fast ? ' · 빠른 배송 팁!' : o.ev === 'urgent' ? ' · ⚡ 급한 주문 2배!' : ''));
     if (o.ev === 'regular' && o.mistakes === 0) setTimeout(() => { if (!over) money(EVENTS.regular.tip, '⭐ 단골 손님 팁!'); }, 900);
-    shipLog.push({ ev: o.ev || null, seal: o.seal, t: Math.round(total - timeLeft), item: Object.keys(ITEMS).find((k) => ITEMS[k] === o.item), sketch: o.sketch ? 1 : 0, net: o.net ? o.net.id : null, mistakes: o.mistakes, a: o.area });
+    if (fever) { money(o.pay, '🔥 피버 2배!'); coin(); }
+    shipLog.push({ ev: o.ev || null, seal: o.seal, t: tShip, item: Object.keys(ITEMS).find((k) => ITEMS[k] === o.item), sketch: o.sketch ? 1 : 0, net: o.net ? o.net.id : null, mistakes: o.mistakes, a: o.area });
     sfx('ok');
     sfx('coin');
     coins(o.mistakes === 0 ? 8 : 4);
@@ -1560,7 +1586,18 @@ async function playDay(n, opts = {}) {
       else comboMsg = ` 📐 ${t.name} 전개도! 다음 상자를 다른 유형으로 접으면 콤보 보너스!`;
     }
     checkContract();
-    say((o.mistakes === 0 ? `${o.cust}: "완벽한 상자예요! 고마워요!"` : `${o.cust}: "잘 받았어요!"`) + comboMsg, 'happy');
+    // 🔥 완벽한 상자를 연달아 보내면 그다음 상자부터 피버 (서버도 같은 규칙으로 다시 센다)
+    let feverMsg = '';
+    if (!tutorial) {
+      if (o.mistakes === 0) {
+        perfStreak++;
+        if (perfStreak >= FUN.feverNeed && tShip >= feverUntil) { perfStreak = 0; startFever(tShip); feverMsg = ` 🔥 완벽한 상자 ${FUN.feverNeed}개 연속! ${FUN.feverSec}초 동안 피버 타임, 상자 값이 2배예요!`; }
+        else if (!fever) feverMsg = ` 🔥 완벽한 상자 ${perfStreak}/${FUN.feverNeed}`;
+      } else perfStreak = 0;
+    }
+    // 🚛 몇 상자를 실은 뒤 한 번, 트럭 짐이 무너진다
+    if (EV_ON && !truckDone && n >= FUN.truckFrom && done >= 3 && (done >= 5 || Math.random() < 0.5)) { truckDone = true; setTimeout(truckCollapse, 2600); }
+    say((o.mistakes === 0 ? `${o.cust}: "완벽한 상자예요! 고마워요!"` : `${o.cust}: "잘 받았어요!"`) + comboMsg + feverMsg, 'happy');
     orders = orders.filter((x) => x !== o);
     active = null;
     pinOrder(null);
@@ -1582,17 +1619,19 @@ async function playDay(n, opts = {}) {
   }
   function openStation(id) {
     place = 'station';
+    stationId = id;
     panel.innerHTML = '';
     panel.classList.remove('hidden');
     const close = h('button', { class: 'btn ghost small', onclick: () => { sfx('click'); panel.classList.add('hidden'); place = 'walk'; markNav(); } }, '닫기');
     if (id === 'tape') {
       // 두 가지 방법: ✂️ 길이별로 잘라 뽑기, 🧻 모서리 길이를 모두 더한 총 길이로 롤 하나 뽑기
-      let mode = save.tapeMode || 'cut';
+      const broken = brokenUntil >= 0;
+      let mode = broken ? 'roll' : save.tapeMode || 'cut';
       const body = h('div');
       const tabs = h('div', { class: 'row wrap' });
       const draw = () => {
         tabs.innerHTML = ''; body.innerHTML = '';
-        [['cut', '✂️ 길이별로 자르기'], ['roll', '🧻 총 길이 롤']].forEach(([m, t]) => tabs.append(h('button', { class: 'tool' + (mode === m ? ' sel' : ''), onclick: () => { if (tutorial && m === 'roll') return; mode = m; save.tapeMode = m; store(); sfx('click'); draw(); } }, t)));
+        [['cut', broken ? '🔧 고장 (자르기 안 됨)' : '✂️ 길이별로 자르기'], ['roll', '🧻 총 길이 롤']].forEach(([m, t]) => tabs.append(h('button', { class: 'tool' + (mode === m ? ' sel' : '') + (broken && m === 'cut' ? ' broken' : ''), onclick: () => { if (tutorial && m === 'roll') return; if (broken && m === 'cut') { sfx('no'); say('🔧 테이프 출력기가 고장 나서 지금은 길이별로 자를 수 없어요. 모서리 길이를 모두 더해 🧻 롤로 뽑아요!', 'sad'); return; } mode = m; save.tapeMode = m; store(); sfx('click'); draw(); } }, t)));
         if (mode === 'cut') {
           const rows = [{ len: 2, cnt: 0 }, { len: 3, cnt: 0 }, { len: 4, cnt: 0 }];
           const sum = h('p', { class: 'sum' });
@@ -1705,14 +1744,185 @@ async function playDay(n, opts = {}) {
     say(reason, 'sad');
   }
 
+  // ---------- 재미 요소 ----------
+  // 🔥 피버 타임
+  function startFever(t) {
+    feverUntil = t + FUN.feverSec;
+    root.classList.add('fever');
+    setTimeout(() => { if (!over) { banner('🔥 피버 타임! 상자 값 2배'); sfx('goal'); confetti(30); } }, 1400);
+    drawHud();
+  }
+  function funTick() {
+    const t = gameT();
+    if (root.classList.contains('fever') && t >= feverUntil) {
+      root.classList.remove('fever');
+      say(`피버 타임이 끝났어요. 완벽한 상자 ${FUN.feverNeed}개를 연달아 보내면 또 피버!`);
+    }
+    // 🔧 테이프 출력기 고장
+    if (breakAt >= 0 && t >= breakAt) { breakAt = -1; breakTape(); }
+    if (brokenUntil >= 0 && t >= brokenUntil) {
+      brokenUntil = -1;
+      navBtns.tape.classList.remove('broken');
+      sfx('ok');
+      say('🔧 테이프 출력기를 다 고쳤어요! 이제 길이별로 자를 수 있어요.', 'happy');
+      if (place === 'station' && stationId === 'tape') openStation('tape');
+    }
+    // 🐶 장난꾸러기 동물 친구
+    if (EV_ON && !petStolen && petSteals < FUN.petMax && F.pet && place === 'walk' && t >= petNext) { petNext = t + 50 + Math.random() * 40; petSteal(); }
+    if (petStolen && t >= petStolen.until) petGiveBack(false);
+  }
+  function breakTape() {
+    brokenUntil = gameT() + FUN.breakSec;
+    sfx('no');
+    F.shake(0.5);
+    navBtns.tape.classList.add('broken');
+    banner('🔧 테이프 출력기 고장!');
+    say(`🔧 테이프 출력기가 고장 났어요! ${FUN.breakSec}초 동안은 길이별로 자를 수 없어요. 모서리 12개의 길이를 모두 더해서 🧻 롤로 뽑아요!`, 'sad');
+    if (place === 'station' && stationId === 'tape') openStation('tape');
+    drawHud();
+  }
+  const PET_NAME = () => { const d = DECOR.find((x) => x.id === (save.decor || {}).pet); return d ? d.name : '동물 친구'; };
+  // 받침 있는 글자면 a, 없으면 b (이/가, 을/를)
+  const jo = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };
+  function petSteal(force) {
+    const c = [];
+    Object.entries(inv.tape).forEach(([len, k]) => { if (k > 0) c.push({ k: 'tape', len: +len, icon: '🩹', name: `${len}cm 테이프` }); });
+    [['base', '📦', '밑면 스티커'], ['side', '🏷', '옆면 스티커'], ['up', '⬆️', '화살표 스티커'], ['guard', '🛡', '꼭짓점 보호대'], ['foil', '🧊', '보냉 은박']].forEach(([k, icon, name]) => { if (inv[k] > 0) c.push({ k, icon, name }); });
+    if (inv.roll > 0) c.push({ k: 'roll', amt: inv.roll, icon: '🧻', name: '테이프 롤' });
+    if (!c.length && !force) return;
+    const s = c.length ? c[Math.floor(Math.random() * c.length)] : { k: 'none', icon: '🧦', name: '양말 한 짝' };
+    if (s.k === 'tape') inv.tape[s.len]--;
+    else if (s.k === 'roll') inv.roll = 0;
+    else if (s.k !== 'none') inv[s.k]--;
+    if (!F.petMischief(s.icon)) { petBack(s); return; }
+    petStolen = { ...s, until: gameT() + 25 };
+    root.classList.add('petchase');
+    petSteals++;
+    sfx('no');
+    banner('🐾 잡아라!');
+    say(`앗! ${jo(PET_NAME(), '이', '가')} ${s.icon} ${jo(s.name, '을', '를')} 물고 달아났어요! 뛰어다니는 ${jo(PET_NAME(), '을', '를')} 손가락으로 톡 눌러 잡아요!`, 'sad');
+    if (place === 'walk') setSideIdle();
+  }
+  function petBack(s) {
+    if (s.k === 'tape') inv.tape[s.len] = (inv.tape[s.len] || 0) + 1;
+    else if (s.k === 'roll') inv.roll += s.amt;
+    else if (s.k !== 'none') inv[s.k]++;
+  }
+  function petGiveBack(caught, quiet) {
+    const s = petStolen;
+    if (!s) return;
+    petStolen = null;
+    root.classList.remove('petchase');
+    F.petCalm();
+    petBack(s);
+    if (quiet) return;
+    if (caught) {
+      petCaught++;
+      money(FUN.petBonus, '🐾 잡았다!');
+      sfx('ok'); coin(); confetti(12);
+      say(`잡았다! ${jo(PET_NAME(), '이', '가')} ${s.icon} ${jo(s.name, '을', '를')} 돌려줬어요. 칭찬 보너스 ${won(FUN.petBonus)}!`, 'happy');
+    } else say(`${jo(PET_NAME(), '이', '가')} 지쳐서 ${s.icon} ${jo(s.name, '을', '를')} 슬쩍 돌려놨어요.`);
+    if (place === 'walk') setSideIdle();
+  }
+  // 📦 이상한 물건: 넣은 뒤 4초 안에 뚜껑 닫기 버튼. 늦으면 튀어나와서 잡아야 한다
+  const WILD_SAY = { bounce: '통통! 공이 튀어나갔어요!', wiggle: '꿈틀꿈틀! 젤리가 기어 나왔어요!', hatch: '데굴데굴! 공룡 알이 굴러 나갔어요!' };
+  function lidRace() {
+    return new Promise((resolve) => {
+      const it = active.item;
+      F.itemJiggle(true);
+      sfx('thud', { rate: 1.3 });
+      const bar = h('i');
+      const btn = h('button', { class: 'lidrace' }, h('b', {}, '📦 뚜껑 닫기!'), h('span', { class: 'lbar' }, bar));
+      root.append(btn);
+      say(`${it.emoji} ${jo(it.name, '이', '가')} 들썩들썩! 빨리 [뚜껑 닫기]를 눌러요!`);
+      const LIM = 4000;
+      let used = 0, last = performance.now(), end = false;
+      const fin = (v) => { if (end) return; end = true; clearInterval(iv); btn.remove(); resolve(v); };
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (end) return;
+        F.itemJiggle(false); sfx('ok');
+        say(`휴! ${jo(it.name, '을', '를')} 꽉 닫았어요!`, 'happy');
+        fin(true);
+      });
+      const iv = setInterval(() => {
+        const now = performance.now();
+        if (!paused) used += now - last;
+        last = now;
+        if (!active || over) { F.itemJiggle(false); fin(false); return; }
+        bar.style.transform = `scaleX(${Math.max(0, 1 - used / LIM)})`;
+        if (used >= LIM) { end = true; clearInterval(iv); btn.remove(); catchItem(it).then(() => resolve(false)); }
+      }, 50);
+    });
+  }
+  function catchItem(it) {
+    return new Promise((resolve) => {
+      sfx('no'); sfx('thud');
+      say(`${WILD_SAY[it.wild]} 뛰어다니는 ${it.emoji} ${jo(it.name, '을', '를')} 손가락으로 톡 눌러 잡아요!`, 'sad');
+      F.onHop = () => sfx('thud', { rate: 1.4 + Math.random() * 0.3, vol: 0.5 });
+      F.itemEscape(it.wild);
+      const tgt = h('button', { class: 'catchme', 'aria-label': `${it.name} 잡기` }, it.emoji);
+      root.append(tgt);
+      let end = false, raf = 0;
+      const follow = () => {
+        if (end) return;
+        if (!active || over) { done(false); return; }
+        const p = F.escapeeScreen(), r = root.getBoundingClientRect();
+        if (p) { tgt.style.left = (p[0] - r.left) + 'px'; tgt.style.top = (p[1] - r.top) + 'px'; tgt.hidden = false; } else tgt.hidden = true;
+        raf = requestAnimationFrame(follow);
+      };
+      const done = async (caught) => {
+        if (end) return;
+        end = true; cancelAnimationFrame(raf); tgt.remove(); F.onHop = null;
+        if (caught) {
+          sfx('ok'); coin();
+          say(`잡았다! ${jo(it.name, '을', '를')} 상자에 다시 넣고 뚜껑을 닫아요.`, 'happy');
+          await F.catchItem();
+        }
+        resolve();
+      };
+      tgt.addEventListener('pointerdown', (e) => { e.preventDefault(); done(true); });
+      follow();
+    });
+  }
+  // 🚛 트럭 짐이 무너졌다: 퍼즐을 여는 동안 시간은 멈춘다
+  function truckCollapse() {
+    if (over) return;
+    if (paused || place === 'busy' || place === 'glue' || puzzleOpen) { setTimeout(truckCollapse, 1500); return; }
+    puzzleOpen = true;
+    const was = place;
+    F.view('ship');
+    F.cargoCollapse();
+    sfx('thud'); setTimeout(() => sfx('thud', { rate: 0.8 }), 180); setTimeout(() => sfx('thud', { rate: 1.1 }), 380);
+    banner('🚛 쿵! 트럭 짐이 무너졌어요!');
+    say('쿵! 트럭에 실은 상자들이 와르르 무너졌어요! 다시 쌓아 줘요. (쌓는 동안 시간은 멈춰요)', 'sad');
+    setTimeout(() => {
+      if (over) { puzzleOpen = false; return; }
+      openTruckPuzzle(root, {
+        count: 4, sfx,
+        onDone: (sec) => {
+          puzzleOpen = false; lastT = performance.now();
+          F.cargoRestack();
+          if (sec > 0) {
+            truckBonus = Math.max(300, Math.min(FUN.truckMax, Math.round((FUN.truckMax - Math.max(0, sec - 20) * 20) / 100) * 100));
+            money(truckBonus, '🚛 트럭 쌓기 보너스!');
+            banner('🚛 짐 정리 완료!'); confetti(24); sfx('goal');
+            say(`짐을 ${Math.round(sec)}초 만에 다시 쌓았어요! 보너스 ${won(truckBonus)}!`, 'happy');
+          } else say('짐은 로봇 친구가 대신 쌓았어요. 다음에는 직접 쌓아서 보너스를 받아요!');
+          F.view(was === 'cut' || was === 'glue' ? 'table' : was === 'work' ? 'work' : 'follow');
+        },
+      });
+    }, 1400);
+  }
+
   // ---------- 시간 ----------
   let lastT = performance.now();
   const timer = setInterval(() => {
     const now = performance.now();
     const dt = Math.min(1, (now - lastT) / 1000);
     lastT = now;
-    music.duck(paused);
-    if (paused || over) return;
+    music.duck(paused || puzzleOpen);
+    if (paused || over || puzzleOpen) return;
     if (tutorial) {
       // 연습: 시간이 흐르지 않고 주문은 하나만
       if (orderSeq === 0) spawn();
@@ -1722,7 +1932,8 @@ async function playDay(n, opts = {}) {
     const before = timeLeft;
     timeLeft -= dt;
     spawnIn -= dt;
-    music.hurry(timeLeft < 30);
+    music.hurry(timeLeft < 30, gameT() < feverUntil);
+    funTick();
     if (timeLeft < 10 && timeLeft > 0 && Math.ceil(before) !== Math.ceil(timeLeft)) tick();
     if (spawnIn <= 0 && orders.length < 3 && timeLeft > 40) { spawn(); spawnIn = cfg.every; }
     for (const o of orders.slice()) {
@@ -1776,6 +1987,8 @@ async function playDay(n, opts = {}) {
     over = true;
     clearInterval(timer);
     music.stop(); tapeStop();
+    if (petStolen) petGiveBack(false, true);
+    root.classList.remove('fever');
     closeAll();
     F.onTap = null;
     F.clearWork();
@@ -1797,7 +2010,7 @@ async function playDay(n, opts = {}) {
     const rankLi = !tutorial && rankOn() ? h('li', { class: 'rankline' }, save.rank ? '🏆 랭킹에 올리는 중…' : h('span', {}, '🏆 닉네임이 없어서 이번 기록은 랭킹에 안 올라가요. ', h('button', { class: 'btn small', onclick: (e) => { sfx('click'); const li = e.currentTarget.closest('li'); quickNick(() => { li.textContent = '🏆 닉네임을 만들었어요! 다음 근무부터 랭킹에 올라가요.'; }); } }, '닉네임 만들기'))) : null;
     if (rankLi && save.rank) {
       if (!rankToken) rankLi.textContent = '🏆 ' + (rankStartMsg || '랭킹 서버와 연결이 안 돼서 이번 기록은 올라가지 않아요.');
-      else call({ act: 'submit', ...rankQ(), day: n, token: rankToken, log: shipLog, earned, contract: contract ? contract.id : '' }).then((r) => {
+      else call({ act: 'submit', ...rankQ(), day: n, token: rankToken, log: shipLog, earned, contract: contract ? contract.id : '', pet: petCaught, truck: truckBonus }).then((r) => {
         rankLi.textContent = r.ok ? `🏆 ${n}일차 이익 전체 ${r.myRank}위! (완벽한 상자 ${r.perfect}개 · 최고 콤보 ${r.bestCombo})` : `🏆 ${r.msg}`;
       });
     }
@@ -1827,7 +2040,7 @@ async function playDay(n, opts = {}) {
   markNav();
   if (tutorial) tutDraw();
   else say(n === 1 ? '곧 첫 주문이 들어와요! 주문 쪽지가 오면 눌러요.' : '오늘도 힘내요! 주문 쪽지를 눌러 시작해요.');
-  if (TEST) window.__game = { F, inv, get place() { return place; }, get active() { return active; }, get orders() { return orders; }, pick: pickOrder, get cutter() { return cutter; }, doCut, get tutStep() { return tutStep; }, tutDemo: () => tutDemo(), get netChain() { return netChain; }, goTo, useTool, tryShip, endDay, setTime: (t) => { timeLeft = t; } }; // 점검 봇(?test=1)에서만 게임 속을 연다
+  if (TEST) window.__game = { F, inv, get place() { return place; }, get active() { return active; }, get orders() { return orders; }, pick: pickOrder, get cutter() { return cutter; }, doCut, get tutStep() { return tutStep; }, tutDemo: () => tutDemo(), get netChain() { return netChain; }, goTo, useTool, tryShip, endDay, setTime: (t) => { timeLeft = t; }, force: { fever: () => startFever(gameT()), brk: () => breakTape(), pet: () => petSteal(true), wild: (k) => { forceWild = k || 'ball'; }, truck: () => truckCollapse() }, get fun() { return { feverUntil, perfStreak, brokenUntil, petStolen, petCaught, truckBonus, puzzleOpen, t: gameT() }; } }; // 점검 봇(?test=1)에서만 게임 속을 연다
 }
 
 if (TEST) window.__factory = { save, showTitle, playDay, showShop, music }; // F12에서 게임을 조작하지 못하게, 점검 봇(?test=1)에서만 연다
