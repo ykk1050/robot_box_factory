@@ -5,7 +5,7 @@ import { RANK_URL, RANK_ALL, TEST, rankOn, CATS, call } from './rank.js';
 import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.045';
+export const VERSION = window.BUILD || 'v1.046';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -132,11 +132,11 @@ function showIntroVideo(next) {
     next();
   };
   cleanup = () => { done = true; try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch (_) { /* 무시 */ } unhook(); };
-  // 끝나면 영상은 마지막 장면에서 멈춘 채 소리가 완전히 꺼지고, 화면만 아주 천천히 커졌다 작아졌다 한다(되감기·반복 소리 없음).
+  // 끝나면 영상은 마지막 장면에서 멈춘 채 소리가 완전히 꺼지고, 화면은 그대로 둔 채 '로봇 상자 공장' 글자 둘레에 반짝이만 나타났다 사라진다.
   const startLoop = () => {
     if (looping || done) return;
     looping = true; tip.hidden = true; hint.hidden = false; vid.muted = true;
-    vid.pause(); vid.muted = true; vid.volume = 0; vid.classList.add('iv-breath');
+    vid.pause(); vid.muted = true; vid.volume = 0; root.append(titleSparkles(vid));
     setTimeout(() => { if (!done) root.addEventListener('pointerdown', finish); }, 500); // 영상이 끝나는 순간의 터치는 무시
   };
   const ok = () => { tip.hidden = !save.introSeen; }; // 재접속자만 맨 아래에 작은 안내
@@ -181,6 +181,34 @@ function showIntroVideo(next) {
   start();
   // 영상 파일을 못 받으면(주소 오류) 막히지 않게 시작 화면으로
   setTimeout(() => { if (!done && !started && vid.networkState === 3) finish(); }, 8000);
+}
+
+// 인트로 마지막 장면의 '로봇 상자 공장' 글자(영상 화면의 가로 26~74%, 세로 20~36%) 둘레에 반짝이를 띄운다.
+// 영상은 화면에 맞춰 줄어들므로(object-fit: contain) 반짝이 층도 영상이 실제로 보이는 칸에 맞춘다.
+const SPARKS = [
+  [24, 22, 1.0], [27, 35, 0.7], [31, 17, 0.6], [38, 38, 0.8], [44, 16, 0.9], [50, 39, 0.6], [53, 18, 0.7],
+  [60, 37, 0.9], [64, 15, 0.6], [70, 34, 0.7], [74, 21, 1.0], [76, 30, 0.6], [35, 27, 0.5], [57, 27, 0.5],
+];
+function titleSparkles(vid) {
+  const layer = h('div', { class: 'iv-sparks', 'aria-hidden': 'true' });
+  SPARKS.forEach(([x, y, s], i) => {
+    const el = h('i');
+    el.style.left = x + '%'; el.style.top = y + '%';
+    el.style.setProperty('--s', s);
+    el.style.animationDelay = (i * 0.37 % 2.6).toFixed(2) + 's';
+    el.style.animationDuration = (2.2 + (i % 4) * 0.35).toFixed(2) + 's';
+    layer.append(el);
+  });
+  const fit = () => {
+    if (!layer.isConnected) { removeEventListener('resize', fit); return; }
+    const W = vid.clientWidth, H = vid.clientHeight, vw = vid.videoWidth || 1280, vh = vid.videoHeight || 720;
+    const k = Math.min(W / vw, H / vh), w = vw * k, hh = vh * k;
+    layer.style.setProperty('--u', Math.max(0.55, w / 1280));
+    Object.assign(layer.style, { width: w + 'px', height: hh + 'px', left: (vid.offsetLeft + (W - w) / 2) + 'px', top: (vid.offsetTop + (H - hh) / 2) + 'px' });
+  };
+  addEventListener('resize', fit);
+  requestAnimationFrame(fit);
+  return layer;
 }
 
 // ---------- 시작 화면 ----------
