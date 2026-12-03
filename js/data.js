@@ -132,6 +132,7 @@ export const DECOR = [
   { id: 'wall-lemon', slot: 'wall', name: '레몬색 벽', icon: '🟨', price: 1500, where: '기계 뒤 칸막이와 공장 벽' },
   { id: 'floor-stars', slot: 'floor', name: '밤하늘 별 바닥', icon: '🌌', price: 6000, where: '공장 바닥 전체', lock: 'box50' },
   { id: 'statue', slot: 'statue', name: '황금 정육면체 동상', icon: '🥇', price: 15000, where: '작업대 오른쪽', lock: 'glue20' },
+  { id: 'boxbot', slot: 'boxbot', name: '박스봇 마스코트 동상', icon: '🤖', price: 20000, where: '작업대 오른쪽 컨베이어 앞', lock: 'contract10' },
   { id: 'table-gold', slot: 'table', name: '황금 작업대', icon: '🟡', price: 25000, where: '상자를 접고 붙이는 작업대', lock: 'perfect50' },
 ];
 

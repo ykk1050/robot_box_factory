@@ -296,7 +296,7 @@ export class Factory {
     if (this.pet) { this.pet.mixer.stopAllAction(); this.pet = null; }
     const root = this.decorRoot = new THREE.Group();
     this.scene.add(root);
-    this.bulbs = null; this.flags = null; this.balloons = null; this.clockHands = null; this.statue = null;
+    this.bulbs = null; this.flags = null; this.balloons = null; this.clockHands = null; this.statue = null; this.botFace = null;
     const d = this.decor;
     const L = (c) => new THREE.MeshLambertMaterial({ color: c });
     // 기사가 오가는 기계들 바로 뒤의 칸막이 벽 (카메라에 늘 보이는 곳). 벽 꾸미기는 여기에 단다
@@ -393,6 +393,25 @@ export class Factory {
     }
     noRay(root);
     if (d.plants) { this._decorModel('floor-houseplant-8fad17', 1.35, 0, 0.82); this._decorModel('potted-shrub-43bd21', -4.65, 0, 3.55); }
+    if (d.boxbot) {
+      // 박스봇 마스코트(Tripo로 만든 모델). 화면 얼굴은 면을 줄이며 일그러져서, 코드로 그린 얼굴을 앞에 붙인다(가끔 깜빡임)
+      this._decorModel('tripo-boxbot', 2.0, 0, 0.8, -0.2, 0.95).then((g) => {
+        if (!g) return;
+        const face = (blink) => canvasTex(128, 128, (c) => {
+          c.fillStyle = '#9aa3a8'; c.beginPath(); c.arc(64, 64, 62, 0, 7); c.fill();
+          c.fillStyle = '#1d2b33'; c.beginPath(); c.arc(64, 64, 54, 0, 7); c.fill();
+          c.strokeStyle = '#7ff0d0'; c.lineWidth = 7; c.lineCap = 'round';
+          if (blink) { c.beginPath(); c.moveTo(30, 52); c.lineTo(52, 52); c.moveTo(76, 52); c.lineTo(98, 52); c.stroke(); }
+          else { [41, 87].forEach((x) => { c.beginPath(); c.arc(x, 56, 11, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }); }
+          c.beginPath(); c.arc(64, 72, 18, Math.PI * 0.2, Math.PI * 0.8); c.stroke();
+        });
+        const open = face(false), shut = face(true);
+        const m = new THREE.Mesh(new THREE.CircleGeometry(this.botFaceR || 0.135, 32), new THREE.MeshBasicMaterial({ map: open }));
+        m.position.set(this.botFaceX || 0, this.botFaceY || 0.875, this.botFaceZ || 0.18);
+        g.scene.add(m);
+        this.botFace = { m, open, shut, next: 0 };
+      });
+    }
     if (d.arcade) this._decorModel('arcade-console-ec27c2', -0.35, 0, -1.3, 0.25, 0.8);
     if (d.trophy) this._decorModel('trophy-cabinet-e963ac', 2.75, 0, -1.15);
     if (d.lounge) { this._decorModel('lounge-sofa-c34b3e', 4.75, 0, 2.6, -Math.PI / 2); this._decorModel('arc-floor-lamp-fa0b5f', 4.7, 0, 3.85, -Math.PI / 2); }
@@ -741,6 +760,12 @@ export class Factory {
     if (this.flags) { const tt = now / 300; this.flags.forEach((f, i) => { f.rotation.x = Math.sin(tt + i * 0.8) * 0.35; }); }
     if (this.balloons) { const tt = now / 900; this.balloons.forEach((b, i) => { b.rotation.z = (i - 1.5) * 0.12 + Math.sin(tt + i * 1.3) * 0.05; }); }
     if (this.statue) this.statue.rotation.y += dt * 0.8;
+    if (this.botFace) { // 3~5초마다 0.15초 깜빡
+      const f = this.botFace;
+      if (!f.next) f.next = now + 3000;
+      f.m.material.map = now > f.next ? f.shut : f.open;
+      if (now > f.next + 150) f.next = now + 3000 + Math.random() * 2000;
+    }
     if (this.clockHands) {
       const dd = new Date(), sec = dd.getSeconds(), mi = dd.getMinutes() + sec / 60, hr = (dd.getHours() % 12) + mi / 60;
       [hr / 12, mi / 60, sec / 60].forEach((v, k) => { this.clockHands[k].rotation.z = -v * Math.PI * 2; });
