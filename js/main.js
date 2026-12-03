@@ -5,7 +5,7 @@ import { RANK_URL, RANK_ALL, TEST, rankOn, CATS, call } from './rank.js';
 import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.044';
+export const VERSION = window.BUILD || 'v1.045';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -566,7 +566,8 @@ async function playDay(n, opts = {}) {
   const root = h('div', { class: 'screen play' }, gl, hud, leftCol, side, cutWrap, panel, rollPad, robot, nav, fx, juice);
   if (tutorial) root.classList.add('tut');
   app.append(root);
-  const F = new Factory(gl, { character: (OUTFITS.find((o) => o.id === save.char) || OUTFITS[0]).model, walkSpeed: save.up.shoes ? 3.5 : 2.2, decor: save.decor || {}, netTypes: NET_TYPES, petModels: Object.fromEntries(DECOR.filter((d) => d.model).map((d) => [d.id, [d.model, d.scale]])) });
+  const outfit = OUTFITS.find((o) => o.id === save.char) || OUTFITS[0];
+  const F = new Factory(gl, { character: outfit.model, characterScale: outfit.scale || 1, walkSpeed: save.up.shoes ? 3.5 : 2.2, decor: save.decor || {}, netTypes: NET_TYPES, petModels: Object.fromEntries(DECOR.filter((d) => d.model).map((d) => [d.id, [d.model, d.scale]])) });
   // 근무 시작: 공장 전체를 잠깐 비춘 뒤 기사에게 다가간다 (꾸민 공장도 한눈에)
   F.shakeOn = save.shake;
   F.onDoor = () => sfx('door');

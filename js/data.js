@@ -97,6 +97,7 @@ export const OUTFITS = [
   { id: 'chef', name: '요리사 기사', who: '', icon: '🍳', model: 'carving-chef-102bf5', price: 6000 },
   { id: 'office', name: '정장 기사', who: '', icon: '💼', model: 'salaryman-commuter-4170c1', price: 8000 },
   { id: 'doctor', name: '박사님 기사', who: '', icon: '🔬', model: 'senior-scientist-631736', price: 10000, lock: 'nets11' },
+  { id: 'goldbot', name: '황금 로봇 기사', who: '', icon: '🤖', model: 'tripo-goldbot', scale: 1.8, price: 20000, lock: 'box200' },
   { id: 'astro', name: '우주인 기사', who: '', icon: '🚀', model: 'astronaut-explorer-323482', price: 15000, lock: 'day12' },
 ];
 

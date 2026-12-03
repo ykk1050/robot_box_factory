@@ -93,7 +93,8 @@ const STICKER = {
 };
 
 export class Factory {
-  constructor(container, { character = 'construction-worker-c1ad8c', walkSpeed = 2.2, decor = {}, netTypes = [], petModels = {} } = {}) {
+  constructor(container, { character = 'construction-worker-c1ad8c', walkSpeed = 2.2, decor = {}, netTypes = [], petModels = {}, characterScale = 1 } = {}) {
+    this.charScale = characterScale;
     this.decor = decor; this.netTypes = netTypes; this.petModels = petModels;
     this.container = container;
     this.renderer = getRenderer();
@@ -512,6 +513,7 @@ export class Factory {
   _setupPlayer(g) {
     const old = this.player;
     this.player = g.scene;
+    if (this.charScale !== 1) g.scene.scale.setScalar(this.charScale);
     if (old && old !== g.scene) {
       g.scene.position.copy(old.position);
       g.scene.rotation.y = old.rotation.y;
@@ -529,7 +531,9 @@ export class Factory {
           for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
         }
       });
-      this.actions[clip.name] = this.mixer.clipAction(clip);
+      // 동작 이름은 Idle·Walk·Run으로 맞춘다 (Tripo 모델은 idle·walk처럼 소문자)
+      const nm = clip.name.charAt(0).toUpperCase() + clip.name.slice(1).toLowerCase();
+      this.actions[nm] = this.mixer.clipAction(clip);
     }
     this.moving = false;
     this._play('Idle');
