@@ -91,8 +91,13 @@ export function payFor(item) {
 export const OUTFITS = [
   { id: 'm', name: '안전모 기사', who: '남', icon: '👷‍♂️', model: 'construction-worker-c1ad8c', price: 0 },
   { id: 'f', name: '초록 제복 기사', who: '여', icon: '👷‍♀️', model: 'railway-carter-971897', price: 0 },
-  { id: 'courier', name: '배달 기사', who: '남', icon: '🧑‍🔧', model: 'delivery-courier-327e30', price: 3000 },
+  { id: 'courier', name: '배달 기사', who: '남', icon: '📦', model: 'delivery-courier-327e30', price: 3000 },
   { id: 'station', name: '남색 제복 기사', who: '여', icon: '👩‍✈️', model: 'station-master-1d6a0a', price: 3000 },
+  { id: 'fire', name: '소방관 기사', who: '', icon: '🚒', model: 'firefighter-b13b36', price: 5000 },
+  { id: 'chef', name: '요리사 기사', who: '', icon: '🍳', model: 'carving-chef-102bf5', price: 6000 },
+  { id: 'office', name: '정장 기사', who: '', icon: '💼', model: 'salaryman-commuter-4170c1', price: 8000 },
+  { id: 'doctor', name: '박사님 기사', who: '', icon: '🔬', model: 'senior-scientist-631736', price: 10000, lock: 'nets11' },
+  { id: 'astro', name: '우주인 기사', who: '', icon: '🚀', model: 'astronaut-explorer-323482', price: 15000, lock: 'day12' },
 ];
 
 // 공장 꾸미기: slot이 같은 것(바닥, 벽)은 하나만 고른다
@@ -117,8 +122,34 @@ export const DECOR = [
   { id: 'arcade', slot: 'arcade', name: '오락기', icon: '🕹️', price: 3000, where: '작업대 뒤' },
   { id: 'trophy', slot: 'trophy', name: '트로피 진열장', icon: '🏆', price: 2500, where: '컨베이어 뒤' },
   { id: 'lounge', slot: 'lounge', name: '쉼터 소파와 스탠드', icon: '🛋️', price: 3000, where: '공장 오른쪽 끝' },
-  { id: 'pet-dog', slot: 'pet', name: '강아지 친구', icon: '🐕', price: 4000, where: '기사를 졸졸 따라다녀요' },
-  { id: 'pet-cat', slot: 'pet', name: '고양이 친구', icon: '🐈', price: 4000, where: '기사를 졸졸 따라다녀요' },
+  { id: 'pet-dog', slot: 'pet', name: '강아지 친구', icon: '🐕', price: 4000, where: '기사를 졸졸 따라다녀요', model: 'dog-base', scale: 0.85 },
+  { id: 'pet-cat', slot: 'pet', name: '고양이 친구', icon: '🐈', price: 4000, where: '기사를 졸졸 따라다녀요', model: 'cat-base', scale: 1.4 },
+  { id: 'pet-duck', slot: 'pet', name: '오리 친구', icon: '🦆', price: 5000, where: '기사를 졸졸 따라다녀요', model: 'duck-base', scale: 0.9 },
+  { id: 'pet-rabbit', slot: 'pet', name: '토끼 친구', icon: '🐇', price: 5000, where: '기사를 졸졸 따라다녀요', model: 'rabbit-base', scale: 1.5 },
+  { id: 'pet-pig', slot: 'pet', name: '아기 돼지 친구', icon: '🐖', price: 6000, where: '기사를 졸졸 따라다녀요', model: 'pig-base', scale: 0.5 },
+  { id: 'pet-penguin', slot: 'pet', name: '펭귄 친구', icon: '🐧', price: 7000, where: '기사를 졸졸 따라다녀요', model: 'penguin-base', scale: 0.85, lock: 'perfect10' },
+  { id: 'pet-fox', slot: 'pet', name: '여우 친구', icon: '🦊', price: 8000, where: '기사를 졸졸 따라다녀요', model: 'fox-base', scale: 0.6, lock: 'combo5' },
+  { id: 'wall-lemon', slot: 'wall', name: '레몬색 벽', icon: '🟨', price: 1500, where: '기계 뒤 칸막이와 공장 벽' },
+  { id: 'floor-stars', slot: 'floor', name: '밤하늘 별 바닥', icon: '🌌', price: 6000, where: '공장 바닥 전체', lock: 'box50' },
+  { id: 'statue', slot: 'statue', name: '황금 정육면체 동상', icon: '🥇', price: 15000, where: '작업대 오른쪽', lock: 'glue20' },
+  { id: 'table-gold', slot: 'table', name: '황금 작업대', icon: '🟡', price: 25000, where: '상자를 접고 붙이는 작업대', lock: 'perfect50' },
+];
+
+// 훈장: 오래 하면 받는 목표. 받으면 🔒 잠긴 옷·꾸미기를 살 수 있게 된다(돈으로는 못 사는 '자격')
+// stat: boxes 보낸 상자, perfect 실수 없는 상자, glue 본드 상자, thrift 가장 알뜰한 재단, contracts 이룬 계약, combo 최고 콤보, nets 모은 전개도 유형, day 통과한 일차
+export const ACHIEVE = [
+  { id: 'box10', icon: '📦', name: '새내기 기사', stat: 'boxes', need: 10, text: '상자 10개 보내기' },
+  { id: 'box50', icon: '🚚', name: '바쁜 기사', stat: 'boxes', need: 50, text: '상자 50개 보내기' },
+  { id: 'box200', icon: '🏭', name: '전설의 기사', stat: 'boxes', need: 200, text: '상자 200개 보내기' },
+  { id: 'perfect10', icon: '⭐', name: '꼼꼼 장인', stat: 'perfect', need: 10, text: '실수 없는 상자 10개' },
+  { id: 'perfect50', icon: '🌟', name: '완벽주의자', stat: 'perfect', need: 50, text: '실수 없는 상자 50개' },
+  { id: 'glue20', icon: '🧴', name: '본드 달인', stat: 'glue', need: 20, text: '본드 상자 20개 보내기' },
+  { id: 'thrift10', icon: '✂️', name: '알뜰 재단사', stat: 'thrift', need: 10, text: '가장 알뜰한 재단 10번' },
+  { id: 'contract10', icon: '📜', name: '계약왕', stat: 'contracts', need: 10, text: '오늘의 계약 10번 이루기' },
+  { id: 'combo5', icon: '📐', name: '콤보 마스터', stat: 'combo', need: 5, text: '전개도 콤보 5 만들기' },
+  { id: 'nets11', icon: '🎓', name: '전개도 박사', stat: 'nets', need: 11, text: '정육면체 전개도 11가지 모두 만들기' },
+  { id: 'day7', icon: '🥈', name: '베테랑', stat: 'day', need: 7, text: '7일차 통과하기' },
+  { id: 'day12', icon: '🥇', name: '공장장', stat: 'day', need: 12, text: '12일차 통과하기' },
 ];
 export const DECOR_ONE = new Set(DECOR.map((d) => d.slot).filter((sl, i, a) => a.indexOf(sl) !== i));
 

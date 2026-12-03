@@ -20,9 +20,9 @@ export const STATIONS = {
   guard: { name: '포장재 선반', icon: '🛡', pos: [-3.7, 0.45], stand: [-3.6, 1.3], face: Math.PI },
 };
 
-const WALL_COL = { 'wall-mint': 0xcfe9dc, 'wall-peach': 0xf6d5c3, 'wall-sky': 0xcfe4f5 };
-const PART_COL = { 'wall-mint': 0xbfe3d0, 'wall-peach': 0xf3c9b4, 'wall-sky': 0xbcd9f0 };
-const TABLE_COL = { 'table-white': 0xf3efe6, 'table-mint': 0x8fd3bf };
+const WALL_COL = { 'wall-mint': 0xcfe9dc, 'wall-peach': 0xf6d5c3, 'wall-sky': 0xcfe4f5, 'wall-lemon': 0xf7eeb8 };
+const PART_COL = { 'wall-mint': 0xbfe3d0, 'wall-peach': 0xf3c9b4, 'wall-sky': 0xbcd9f0, 'wall-lemon': 0xf2e49a };
+const TABLE_COL = { 'table-white': 0xf3efe6, 'table-mint': 0x8fd3bf, 'table-gold': 0xe7b93a };
 const noRay = (o) => o.traverse((m) => { m.raycast = () => {}; }); // 꾸미기는 눌러도 바닥을 누른 것처럼
 
 // 모델 받기: 학교 와이파이에서 잠깐 끊기거나 멈춰도 쉬었다가 다시 받는다(모두 5번)
@@ -93,8 +93,8 @@ const STICKER = {
 };
 
 export class Factory {
-  constructor(container, { character = 'construction-worker-c1ad8c', walkSpeed = 2.2, decor = {}, netTypes = [] } = {}) {
-    this.decor = decor; this.netTypes = netTypes;
+  constructor(container, { character = 'construction-worker-c1ad8c', walkSpeed = 2.2, decor = {}, netTypes = [], petModels = {} } = {}) {
+    this.decor = decor; this.netTypes = netTypes; this.petModels = petModels;
     this.container = container;
     this.renderer = getRenderer();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -243,6 +243,12 @@ export class Factory {
         g.fillStyle = '#c99b6b'; g.fillRect(0, 0, 256, 256);
         g.fillStyle = '#b98a5c'; for (let y = 0; y < 256; y += 64) g.fillRect(0, y, 256, 4);
         g.fillRect(120, 0, 4, 64); g.fillRect(40, 64, 4, 64); g.fillRect(180, 128, 4, 64); g.fillRect(90, 192, 4, 64);
+      } else if (f === 'floor-stars') {
+        g.fillStyle = '#243a6b'; g.fillRect(0, 0, 256, 256);
+        g.fillStyle = '#ffe27a';
+        [[40, 50, 9], [170, 30, 6], [110, 140, 11], [210, 190, 7], [50, 210, 6], [150, 230, 4], [230, 90, 4]].forEach(([x, y, r]) => {
+          g.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill();
+        });
       } else if (f === 'floor-check') {
         g.fillStyle = '#f4efe4'; g.fillRect(0, 0, 256, 256);
         g.fillStyle = '#e0a96d'; g.fillRect(0, 0, 128, 128); g.fillRect(128, 128, 128, 128);
@@ -290,7 +296,7 @@ export class Factory {
     if (this.pet) { this.pet.mixer.stopAllAction(); this.pet = null; }
     const root = this.decorRoot = new THREE.Group();
     this.scene.add(root);
-    this.bulbs = null; this.flags = null; this.balloons = null; this.clockHands = null;
+    this.bulbs = null; this.flags = null; this.balloons = null; this.clockHands = null; this.statue = null;
     const d = this.decor;
     const L = (c) => new THREE.MeshLambertMaterial({ color: c });
     // 기사가 오가는 기계들 바로 뒤의 칸막이 벽 (카메라에 늘 보이는 곳). 벽 꾸미기는 여기에 단다
@@ -377,14 +383,23 @@ export class Factory {
         root.add(g); this.balloons.push(g);
       });
     }
+    if (d.statue) {
+      // 황금 정육면체 동상: 받침대 위에서 천천히 돈다
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.5, 12), new THREE.MeshLambertMaterial({ color: 0x5c6670 }));
+      base.position.set(2.55, 0.25, 0.75); root.add(base);
+      const cube = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), new THREE.MeshPhongMaterial({ color: 0xf2c230, shininess: 120, specular: 0xfff3c0 }));
+      cube.position.set(2.55, 0.72, 0.75); cube.rotation.set(0.6, 0, 0.6); root.add(cube);
+      this.statue = cube;
+    }
     noRay(root);
     if (d.plants) { this._decorModel('floor-houseplant-8fad17', 1.35, 0, 0.82); this._decorModel('potted-shrub-43bd21', -4.65, 0, 3.55); }
     if (d.arcade) this._decorModel('arcade-console-ec27c2', -0.35, 0, -1.3, 0.25, 0.8);
     if (d.trophy) this._decorModel('trophy-cabinet-e963ac', 2.75, 0, -1.15);
     if (d.lounge) { this._decorModel('lounge-sofa-c34b3e', 4.75, 0, 2.6, -Math.PI / 2); this._decorModel('arc-floor-lamp-fa0b5f', 4.7, 0, 3.85, -Math.PI / 2); }
-    if (d.pet === 'pet-dog' || d.pet === 'pet-cat') {
+    const petM = this.petModels[d.pet];
+    if (petM) {
       const pp = this.playerPos();
-      this._decorModel(d.pet === 'pet-dog' ? 'dog-base' : 'cat-base', pp.x - 0.8, 0, pp.z + 0.4, 0, d.pet === 'pet-dog' ? 0.85 : 1.4).then((g) => {
+      this._decorModel(petM[0], pp.x - 0.8, 0, pp.z + 0.4, 0, petM[1]).then((g) => {
         if (!g) return;
         const mixer = new THREE.AnimationMixer(g.scene);
         const act = {};
@@ -725,6 +740,7 @@ export class Factory {
     if (this.bulbs) { const tt = now / 400; this.bulbs.forEach((b, i) => { b.visible = Math.sin(tt + i * 1.7) > -0.6; }); }
     if (this.flags) { const tt = now / 300; this.flags.forEach((f, i) => { f.rotation.x = Math.sin(tt + i * 0.8) * 0.35; }); }
     if (this.balloons) { const tt = now / 900; this.balloons.forEach((b, i) => { b.rotation.z = (i - 1.5) * 0.12 + Math.sin(tt + i * 1.3) * 0.05; }); }
+    if (this.statue) this.statue.rotation.y += dt * 0.8;
     if (this.clockHands) {
       const dd = new Date(), sec = dd.getSeconds(), mi = dd.getMinutes() + sec / 60, hr = (dd.getHours() % 12) + mi / 60;
       [hr / 12, mi / 60, sec / 60].forEach((v, k) => { this.clockHands[k].rotation.z = -v * Math.PI * 2; });

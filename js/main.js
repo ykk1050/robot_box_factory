@@ -1,11 +1,11 @@
 // 로봇 상자 공장 — 택배 주문을 받아 상자를 만들고 트럭에 실어 보내는 경영 게임
-import { ITEMS, CUSTOMERS, COST, BAG, EVENTS, GLUE_CHANCE, GLUE_HINT, OUTFITS, DECOR, DECOR_ONE, dayConfig, UPGRADES, payFor, depositFor, CONTRACTS, CONTRACT_FROM, contractReward, contractText, contractCount } from './data.js';
+import { ITEMS, CUSTOMERS, COST, BAG, EVENTS, GLUE_CHANCE, GLUE_HINT, OUTFITS, DECOR, DECOR_ONE, ACHIEVE, dayConfig, UPGRADES, payFor, depositFor, CONTRACTS, CONTRACT_FROM, contractReward, contractText, contractCount } from './data.js';
 import { sfx, pip, chime, coin, comboSound, tick, tapeStart, tapeMove, tapeStop, setAudio, music } from './sound.js';
 import { RANK_URL, RANK_ALL, TEST, rankOn, CATS, call } from './rank.js';
 import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.042';
+export const VERSION = window.BUILD || 'v1.043';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -193,9 +193,11 @@ function showTitle() {
   const charBtns = h('div', { class: 'row center wrap' });
   const drawChar = () => {
     charBtns.innerHTML = '';
-    OUTFITS.filter((o) => !o.price || save.owned[o.id]).forEach((o) => {
-      charBtns.append(h('button', { class: 'charbtn' + (save.char === o.id ? ' sel' : ''), onclick: () => { save.char = o.id; store(); sfx('click'); drawChar(); } }, h('span', { class: 'cem' }, o.icon), `${o.name}(${o.who})`));
+    // 옷이 많아져도 시작 화면이 넘치지 않게: 무료 옷 두 벌과 지금 입은 옷만 보이고, 나머지는 옷장에서
+    OUTFITS.filter((o) => !o.price || o.id === save.char).forEach((o) => {
+      charBtns.append(h('button', { class: 'charbtn' + (save.char === o.id ? ' sel' : ''), onclick: () => { save.char = o.id; store(); sfx('click'); drawChar(); } }, h('span', { class: 'cem' }, o.icon), outfitName(o)));
     });
+    charBtns.append(h('button', { class: 'charbtn', onclick: () => { sfx('click'); showShop(showTitle, 'outfit'); } }, h('span', { class: 'cem' }, '👕'), `옷장 ${OUTFITS.filter((o) => !o.price || save.owned[o.id]).length}/${OUTFITS.length}`));
   };
   drawChar();
   app.append(h('div', { class: 'screen title' },
@@ -235,6 +237,50 @@ const rankQ = () => ({ cls: RANK_ALL, nick: save.rank.nick, key: deviceKey() });
 const nickName = (id) => { const ix = NICK.parse(id); return ix ? NICK.text(ix) : ''; };
 
 // 닉네임 만들기: 단어 4개(색 → 좋아하는 것 → 모습 → 캐릭터)를 골라 조합한다. 글자를 직접 쓰는 칸은 없다.
+// 빠른 닉네임: 단어 4개를 미리 골라 두고 버튼 한 번으로 정한다
+function quickNick(done, later) {
+  const rnd = () => NICK_STEPS.map((st) => Math.floor(Math.random() * NICK_WORDS[st.key].length));
+  let pick = rnd(), busy = false;
+  const name = h('p', { class: 'nick-preview big' });
+  const msg = h('p', { class: 'hint center' }, '닉네임이 있어야 오늘 기록이 🏆 랭킹에 올라가요. 실제 이름은 쓰지 않아요.');
+  const draw = () => { name.textContent = NICK.text(pick); };
+  const finish = (f) => { ov.remove(); if (f) f(); };
+  const ok = h('button', { class: 'btn big', onclick: async () => {
+    if (busy) return;
+    busy = true; ok.disabled = true; msg.textContent = '확인하는 중…';
+    for (let tries = 0; tries < 3; tries++) {
+      const id = NICK.id(pick);
+      const res = await call({ act: 'join', cls: RANK_ALL, nick: id, key: deviceKey() });
+      if (res.ok) {
+        save.rank = { nick: id };
+        save.myNicks = [id, ...(save.myNicks || []).filter((x) => x !== id)].slice(0, 10);
+        store(); sfx('ok');
+        msg.textContent = `반가워요, ${NICK.text(pick)}!`;
+        setTimeout(() => finish(done), 800);
+        return;
+      }
+      if (!/먼저 만들었/.test(res.msg || '')) { // 연결이 안 되면 근무는 그대로 시작한다
+        sfx('no'); msg.textContent = (res.msg || '랭킹 서버와 연결이 안 돼요.') + ' 이번 근무는 랭킹 없이 시작해요.';
+        setTimeout(() => finish(later || done), 1600);
+        return;
+      }
+      pick = rnd(); draw(); // 다른 친구가 쓰는 닉네임이면 저절로 다시 뽑는다
+    }
+    busy = false; ok.disabled = false; sfx('no'); msg.textContent = '다른 친구가 쓰는 닉네임이에요. 🎲 다시 뽑아 주세요.';
+  } }, '이 닉네임으로 정하기');
+  const ov = h('div', { class: 'overlay' }, h('div', { class: 'card nick-card quick' },
+    h('h2', {}, '🏆 랭킹에 올릴 닉네임'),
+    name,
+    h('div', { class: 'row center wrap' },
+      h('button', { class: 'btn ghost', onclick: () => { sfx('click'); pick = rnd(); draw(); } }, '🎲 다시 뽑기'),
+      h('button', { class: 'btn ghost', onclick: () => { sfx('click'); finish(() => profileDialog(done)); } }, '✏️ 단어 직접 고르기'),
+      (save.myNicks || []).filter((id) => NICK.parse(id)).length ? h('button', { class: 'btn ghost', onclick: () => { sfx('click'); finish(() => profileDialog(done)); } }, '내 닉네임') : null),
+    h('div', { class: 'row center wrap' }, later ? h('button', { class: 'btn ghost', onclick: () => { sfx('click'); finish(later); } }, '나중에') : h('button', { class: 'btn ghost', onclick: () => { sfx('click'); finish(); } }, '닫기'), ok),
+    msg));
+  draw();
+  app.append(ov);
+}
+
 function profileDialog(after) {
   const pick = (save.rank && NICK.parse(save.rank.nick)) || [null, null, null, null];
   let step = Math.max(0, pick.findIndex((v) => v == null));
@@ -315,6 +361,28 @@ async function showRanking(cat = 'day', day = save.day > 1 ? save.day - 1 : 1) {
 }
 
 // 공장 꾸미기 목록: 상점과 게임 중 🎨 꾸미기 창이 함께 쓴다. 사거나 바꾸면 onChange로 바로 알린다
+const outfitName = (o) => (o.who ? `${o.name}(${o.who})` : o.name);
+// ---------- 훈장 ----------
+function statOf(stat) {
+  const s = save.stats || {};
+  if (stat === 'nets') return Object.keys(save.nets || {}).length;
+  if (stat === 'day') return Math.max(0, (save.day || 1) - 1);
+  return s[stat] || 0;
+}
+const badgeOf = (id) => ACHIEVE.find((a) => a.id === id);
+const hasBadge = (id) => !!(save.badges || {})[id];
+// 새로 받은 훈장 목록을 돌려준다
+function checkBadges() {
+  save.badges = save.badges || {};
+  const got = ACHIEVE.filter((a) => !save.badges[a.id] && statOf(a.stat) >= a.need);
+  got.forEach((a) => { save.badges[a.id] = Date.now(); });
+  if (got.length) store();
+  return got;
+}
+// 🔒 훈장이 있어야 살 수 있는 것
+const lockedNote = (x) => (x.lock && !hasBadge(x.lock) ? `🔒 ${badgeOf(x.lock).icon} 「${badgeOf(x.lock).name}」 훈장(${badgeOf(x.lock).text})을 받으면 살 수 있어요` : '');
+const lockTag = () => h('span', { class: 'tag lock' }, '🔒 잠김');
+
 function fillDecor(list, onChange) {
   const draw = () => {
     list.innerHTML = '';
@@ -325,12 +393,12 @@ function fillDecor(list, onChange) {
       const changed = () => { store(); draw(); if (onChange) onChange(); };
       const right = owned
         ? h('button', { class: 'btn ' + (on ? '' : 'ghost'), onclick: () => { sfx('click'); save.decor[d.slot] = one ? (on ? null : d.id) : !on; changed(); } }, on ? '꾸밈 중 ✔' : '꾸미기')
-        : h('button', { class: 'btn', disabled: save.money < d.price ? true : null, onclick: () => {
+        : lockedNote(d) ? lockTag() : h('button', { class: 'btn', disabled: save.money < d.price ? true : null, onclick: () => {
           if (save.money < d.price) return;
           save.money -= d.price; save.owned[d.id] = true; save.decor[d.slot] = one ? d.id : true;
           sfx('ok'); changed();
         } }, won(d.price));
-      const desc = `📍 ${d.where}` + (one ? ' · 하나만 고를 수 있어요' : '');
+      const desc = (!owned && lockedNote(d)) || `📍 ${d.where}` + (one ? ' · 하나만 고를 수 있어요' : '');
       list.append(h('div', { class: 'shop-item' + (on ? ' owned' : '') }, h('span', { class: 'sicon' }, d.icon), h('div', { class: 'sbody' }, h('b', {}, d.name), h('p', {}, desc)), right));
     });
   };
@@ -348,18 +416,29 @@ function showShop(after, tab = 'up') {
   const draw = () => {
     list.innerHTML = ''; tabs.innerHTML = '';
     moneyEl.textContent = won(save.money);
-    [['up', '⚙️ 업그레이드'], ['decor', '🏭 공장 꾸미기'], ['outfit', '👷 기사 옷']].forEach(([id, t]) => tabs.append(h('button', { class: 'chip' + (tab === id ? ' now' : ''), onclick: () => { sfx('click'); tab = id; draw(); } }, t)));
+    [['up', '⚙️ 업그레이드'], ['decor', '🏭 공장 꾸미기'], ['outfit', '👷 기사 옷'], ['badge', '🏅 훈장']].forEach(([id, t]) => tabs.append(h('button', { class: 'chip' + (tab === id ? ' now' : ''), onclick: () => { sfx('click'); tab = id; draw(); } }, t)));
     if (tab === 'up') UPGRADES.forEach((u) => {
       const owned = !!save.up[u.id];
       list.append(item(u.icon, u.name, u.desc, owned ? h('span', { class: 'tag' }, '보유') : priceBtn(u.price, () => { save.up[u.id] = true; }), owned));
     });
+    if (tab === 'badge') {
+      checkBadges();
+      const got = ACHIEVE.filter((a) => hasBadge(a.id)).length;
+      list.append(h('p', { class: 'center muted' }, `받은 훈장 ${got}/${ACHIEVE.length} · 훈장을 받으면 🔒 잠긴 옷과 꾸미기를 살 수 있어요`));
+      ACHIEVE.forEach((a) => {
+        const v = Math.min(a.need, statOf(a.stat)), ok = hasBadge(a.id);
+        const opens = [...DECOR, ...OUTFITS].filter((x) => x.lock === a.id).map((x) => `${x.icon} ${x.name}`).join(', ');
+        list.append(item(ok ? a.icon : '❔', a.name, `${a.text}${opens ? ` · 열리는 것: ${opens}` : ''}`,
+          ok ? h('span', { class: 'tag' }, '받음 ✔') : h('span', { class: 'badgebar' }, h('i', { style: `width:${Math.round(v / a.need * 100)}%` }), h('small', {}, `${v}/${a.need}`)), ok));
+      });
+    }
     if (tab === 'decor') fillDecor(list, () => { moneyEl.textContent = won(save.money); });
     if (tab === 'outfit') OUTFITS.forEach((o) => {
       const owned = !o.price || !!save.owned[o.id];
       const on = save.char === o.id;
-      list.append(item(o.icon, `${o.name} (${o.who})`, on ? '지금 입고 있어요.' : '',
+      list.append(item(o.icon, outfitName(o), on ? '지금 입고 있어요.' : (!owned && lockedNote(o)) || '',
         owned ? h('button', { class: 'btn ' + (on ? '' : 'ghost'), onclick: () => { sfx('click'); save.char = o.id; store(); draw(); } }, on ? '입는 중 ✔' : '입기')
-          : priceBtn(o.price, () => { save.owned[o.id] = true; save.char = o.id; }), on));
+          : lockedNote(o) ? lockTag() : priceBtn(o.price, () => { save.owned[o.id] = true; save.char = o.id; }), on));
     });
   };
   draw();
@@ -402,7 +481,13 @@ function showIntro(n) {
     h('div', { class: 'row end wrap' },
       h('button', { class: 'btn ghost', onclick: () => { sfx('click'); ov.remove(); } }, '닫기'),
       !save.tutorialDone ? h('button', { class: 'btn ghost tut-glow', onclick: () => { sfx('click'); ov.remove(); playDay(1, { tutorial: true }); } }, '🎓 먼저 조작 연습') : null,
-      h('button', { class: 'btn', onclick: () => { sfx('click'); ov.remove(); playDay(n, { contract: picked }); } }, '근무 시작!'))));
+      h('button', { class: 'btn', onclick: () => {
+        sfx('click'); ov.remove();
+        const go = () => playDay(n, { contract: picked });
+        // 닉네임이 없으면 근무 전에 빠르게 정한다(그래야 오늘 기록이 랭킹에 올라간다). '나중에'를 누른 날은 다시 묻지 않는다
+        if (rankOn() && !save.rank && save.nickSkip !== n) quickNick(go, () => { save.nickSkip = n; store(); go(); });
+        else go();
+      } }, '근무 시작!'))));
   app.append(ov);
 }
 
@@ -481,7 +566,7 @@ async function playDay(n, opts = {}) {
   const root = h('div', { class: 'screen play' }, gl, hud, leftCol, side, cutWrap, panel, rollPad, robot, nav, fx, juice);
   if (tutorial) root.classList.add('tut');
   app.append(root);
-  const F = new Factory(gl, { character: (OUTFITS.find((o) => o.id === save.char) || OUTFITS[0]).model, walkSpeed: save.up.shoes ? 3.5 : 2.2, decor: save.decor || {}, netTypes: NET_TYPES });
+  const F = new Factory(gl, { character: (OUTFITS.find((o) => o.id === save.char) || OUTFITS[0]).model, walkSpeed: save.up.shoes ? 3.5 : 2.2, decor: save.decor || {}, netTypes: NET_TYPES, petModels: Object.fromEntries(DECOR.filter((d) => d.model).map((d) => [d.id, [d.model, d.scale]])) });
   // 근무 시작: 공장 전체를 잠깐 비춘 뒤 기사에게 다가간다 (꾸민 공장도 한눈에)
   F.shakeOn = save.shake;
   F.onDoor = () => sfx('door');
@@ -831,11 +916,17 @@ async function playDay(n, opts = {}) {
   function checkContract() {
     if (!contract || contractDone || contractCount(contract, shipLog) < contract.need) return;
     contractDone = true;
+    if (!tutorial) { save.stats = save.stats || {}; save.stats.contracts = (save.stats.contracts || 0) + 1; badgeCheck(); }
     setTimeout(() => {
       if (over) return;
       banner('📜 계약 성공!'); sfx('goal'); confetti(24); if (contractEl) bump(contractEl);
     }, 1500);
     money(contractReward(contract, cfg.target), '📜 계약 성공!');
+  }
+  // 근무 중에 훈장을 받으면 바로 알려 준다
+  function badgeCheck() {
+    const got = checkBadges();
+    got.forEach((a, i) => setTimeout(() => { if (!over) { banner(`🏅 새 훈장! ${a.icon} ${a.name}`); sfx('goal'); } }, 2600 + i * 1800));
   }
   function banner(t) { juice.querySelectorAll('.jbanner').forEach((x) => x.remove()); gone(h('div', { class: 'jbanner' }, t), 1700); }
   function stampMark(perfect) {
@@ -1412,6 +1503,13 @@ async function playDay(n, opts = {}) {
     sfx('ok');
     sfx('coin');
     coins(o.mistakes === 0 ? 8 : 4);
+    if (!tutorial) {
+      const st = save.stats = save.stats || {};
+      st.boxes = (st.boxes || 0) + 1;
+      if (o.mistakes === 0) st.perfect = (st.perfect || 0) + 1;
+      if (o.seal === 'glue') st.glue = (st.glue || 0) + 1;
+      if (o.thrift) st.thrift = (st.thrift || 0) + 1;
+    }
     if (o.mistakes === 0) confetti(Math.min(48, 18 + netChain.length * 6));
     let comboMsg = '';
     if (o.net) {
@@ -1420,8 +1518,9 @@ async function playDay(n, opts = {}) {
       const before = netChain.length;
       netChain = broke ? [t] : [...netChain, t];
       bestCombo = Math.max(bestCombo, netChain.length);
+      if (!tutorial) { save.stats = save.stats || {}; save.stats.combo = Math.max(save.stats.combo || 0, netChain.length); }
       netsToday.add(t.id);
-      if (!tutorial) { save.nets = { ...(save.nets || {}), [t.id]: true }; store(); }
+      if (!tutorial) { save.nets = { ...(save.nets || {}), [t.id]: true }; store(); badgeCheck(); }
       const bonus = comboBonus(netChain.length);
       if (bonus) {
         comboSound(netChain.length); bump(comboEl);
@@ -1661,11 +1760,12 @@ async function playDay(n, opts = {}) {
     if (pass) save.day = Math.max(save.day, n + 1);
     save.best[n] = Math.max(save.best[n] || 0, stars);
     if (save.offers) delete save.offers[n];
+    const newBadges = tutorial ? [] : checkBadges();
     store();
     sfx(pass ? 'clear' : 'no');
     if (pass) confetti(stars === 3 ? 48 : 28);
     // 랭킹에 올리기: 점수 대신 출고 기록을 보내고, 서버가 다시 계산해서 순위를 알려 준다
-    const rankLi = !tutorial && rankOn() ? h('li', { class: 'rankline' }, save.rank ? '🏆 랭킹에 올리는 중…' : '🏆 시작 화면의 🏆 랭킹에서 닉네임을 만들면 랭킹에 올라가요.') : null;
+    const rankLi = !tutorial && rankOn() ? h('li', { class: 'rankline' }, save.rank ? '🏆 랭킹에 올리는 중…' : h('span', {}, '🏆 닉네임이 없어서 이번 기록은 랭킹에 안 올라가요. ', h('button', { class: 'btn small', onclick: (e) => { sfx('click'); const li = e.currentTarget.closest('li'); quickNick(() => { li.textContent = '🏆 닉네임을 만들었어요! 다음 근무부터 랭킹에 올라가요.'; }); } }, '닉네임 만들기'))) : null;
     if (rankLi && save.rank) {
       if (!rankToken) rankLi.textContent = '🏆 ' + (rankStartMsg || '랭킹 서버와 연결이 안 돼서 이번 기록은 올라가지 않아요.');
       else call({ act: 'submit', ...rankQ(), day: n, token: rankToken, log: shipLog, earned, contract: contract ? contract.id : '' }).then((r) => {
@@ -1683,7 +1783,7 @@ async function playDay(n, opts = {}) {
         h('li', {}, `📐 오늘 만든 전개도 유형 ${netsToday.size}가지 · 최고 콤보 ${bestCombo} · 지금까지 모은 유형 ${Object.keys(save.nets || {}).length}/11`),
         contract ? h('li', {}, `📜 계약 「${contractText(contract)}」 ${contractDone ? `성공! +${won(contractReward(contract, cfg.target))}` : `${Math.min(contract.need, contractCount(contract, shipLog))}/${contract.need} — 다음에 다시 도전해요`}`) : null,
         left ? h('li', {}, `쓰지 못하고 남은 재료 ${left}개`) : null,
-        h('li', {}, `모은 돈 ${won(save.money)}`), rankLi),
+        h('li', {}, `모은 돈 ${won(save.money)}`), rankLi, ...newBadges.map((b) => h('li', { class: 'badgeline' }, `🏅 새 훈장! ${b.icon} ${b.name} — ${b.text}`))),
       h('div', { class: 'row end wrap' },
         h('button', { class: 'btn ghost', onclick: () => { sfx('click'); showTitle(); showIntro(n); } }, '다시 하기'),
         h('button', { class: 'btn ghost', onclick: () => { sfx('click'); showShop(showTitle); } }, '🛒 상점'),

@@ -446,3 +446,12 @@ button { font: inherit; color: inherit; }
 .tbody small.dep { color: #8a6d1f; }
 .orderpin .deprow { margin: 2px 0; font-family: "Jua", sans-serif; color: #8a6d1f; font-size: 14px; }
 @media (max-width: 900px), (max-height: 600px) { .orderpin .deprow { font-size: 12px; margin: 1px 0; } }
+
+/* 훈장과 잠긴 상품, 빠른 닉네임 */
+.tag.lock { background: #eee6d6; color: #8a7a60; white-space: nowrap; }
+.badgebar { position: relative; display: block; width: 110px; height: 26px; background: #eee3cf; border-radius: 99px; overflow: hidden; flex: none; }
+.badgebar i { position: absolute; left: 0; top: 0; bottom: 0; background: #f2b84b; }
+.badgebar small { position: relative; display: block; text-align: center; line-height: 26px; font-family: "Jua", sans-serif; }
+.badgeline { color: #b55e1f; font-family: "Jua", sans-serif; }
+.nick-card.quick { max-width: 560px; text-align: center; }
+.nick-preview.big { font-size: 28px; padding: 16px 10px; }

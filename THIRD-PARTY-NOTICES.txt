@@ -22,6 +22,16 @@ Arcade Console by Polyfork (https://polyfork.dev/asset/arcade-console-ec27c2), C
 Trophy Cabinet by Polyfork (https://polyfork.dev/asset/trophy-cabinet-e963ac), CC BY 4.0
 Lounge Sofa by Polyfork (https://polyfork.dev/asset/lounge-sofa-c34b3e), CC BY 4.0
 Arc Floor Lamp by Polyfork (https://polyfork.dev/asset/arc-floor-lamp-fa0b5f), CC BY 4.0
+Firefighter by Polyfork (https://polyfork.dev/asset/firefighter-b13b36), CC BY 4.0
+Carving Chef by Polyfork (https://polyfork.dev/asset/carving-chef-102bf5), CC BY 4.0
+Salaryman Commuter by Polyfork (https://polyfork.dev/asset/salaryman-commuter-4170c1), CC BY 4.0
+Senior Scientist by Polyfork (https://polyfork.dev/asset/senior-scientist-631736), CC BY 4.0
+Astronaut Explorer by Polyfork (https://polyfork.dev/asset/astronaut-explorer-323482), CC BY 4.0
+Duck by Polyfork (https://polyfork.dev/asset/duck-base), CC BY 4.0
+Rabbit by Polyfork (https://polyfork.dev/asset/rabbit-base), CC BY 4.0
+Pig by Polyfork (https://polyfork.dev/asset/pig-base), CC BY 4.0
+Penguin by Polyfork (https://polyfork.dev/asset/penguin-base), CC BY 4.0
+Fox by Polyfork (https://polyfork.dev/asset/fox-base), CC BY 4.0
 (고양이 친구는 크기를 1.4배, 강아지 친구는 0.85배, 오락기는 0.8배로 줄이거나 늘려 씀)
 바꾼 것: 모델 파일(models/*.glb)은 그대로 쓰고, 일꾼의 걷기 동작은 제자리에서 걷도록 엉덩이 앞뒤 이동만 없애서 쓰며, 로봇 팔은 Blender로 투명 배경 그림(img/robot.webp)으로도 렌더링해서 사용했습니다.
 라이선스: https://creativecommons.org/licenses/by/4.0/
