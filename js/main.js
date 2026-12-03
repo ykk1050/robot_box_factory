@@ -6,7 +6,7 @@ import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 import { openTruckPuzzle } from './truck.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.047';
+export const VERSION = window.BUILD || 'v1.048';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -122,8 +122,10 @@ function showIntroVideo(next) {
   let done = false, started = false, looping = false, asking = false;
   const vid = h('video', { class: 'iv-video', src: INTRO_SRC, playsinline: true, 'webkit-playsinline': '', preload: 'auto', disablepictureinpicture: true });
   const tip = h('p', { class: 'iv-tip', hidden: true }, '스킵하려면 아무 곳이나 터치하세요.');
+  const sound = h('p', { class: 'iv-sound', hidden: true }, '🔊 화면을 터치하면 소리가 나요');
+  let mutedStart = false;
   const hint = h('p', { class: 'iv-hint', hidden: true }, '계속하려면 아무 조작이나 하세요');
-  const root = h('div', { class: 'screen iv' }, vid, tip, hint);
+  const root = h('div', { class: 'screen iv' }, vid, tip, sound, hint);
   const unhook = () => removeEventListener('keydown', onKey, true);
   const finish = () => {
     if (done) return; done = true;
@@ -136,12 +138,12 @@ function showIntroVideo(next) {
   // 끝나면 영상은 마지막 장면에서 멈춘 채 소리가 완전히 꺼지고, 화면은 그대로 둔 채 '로봇 상자 공장' 글자 둘레에 반짝이만 나타났다 사라진다.
   const startLoop = () => {
     if (looping || done) return;
-    looping = true; tip.hidden = true; hint.hidden = false; vid.muted = true;
+    looping = true; tip.hidden = true; sound.hidden = true; hint.hidden = false; vid.muted = true;
     vid.pause(); vid.muted = true; vid.volume = 0; root.append(titleSparkles(vid));
     setTimeout(() => { if (!done) root.addEventListener('pointerdown', finish); }, 500); // 영상이 끝나는 순간의 터치는 무시
   };
   const ok = () => { tip.hidden = !save.introSeen; }; // 재접속자만 맨 아래에 작은 안내
-  // 소리 있는 자동 재생이 막히면 무음으로 틀지 않고, 터치하면 처음부터 소리와 함께 재생한다
+  // 소리 없는 자동 재생까지 막힌 경우에만(아이폰 저전력 모드 등) 터치해서 재생한다
   const askPlay = () => {
     if (done) return;
     const b = h('button', { class: 'iv-play' }, '▶ 터치해서 인트로 보기');
@@ -151,11 +153,21 @@ function showIntroVideo(next) {
     });
     root.append(b);
   };
-  // 바로 소리와 함께 재생한다. 브라우저가 막으면 터치 안내(askPlay)를 보여 준다.
+  // 터치 없이 바로 재생한다. 소리와 함께 틀기가 막히면 소리 없이 틀고, 첫 터치에 소리를 켠다.
   const start = () => {
     if (started || done) return; started = true;
     vid.muted = false;
-    vid.play().then(ok).catch(askPlay);
+    vid.play().then(ok).catch(() => {
+      if (done) return;
+      vid.muted = true;
+      vid.play().then(() => { mutedStart = true; sound.hidden = false; ok(); }).catch(askPlay);
+    });
+  };
+  // 소리 없이 시작했으면 첫 터치는 소리 켜기 (건너뛰기 창을 띄우지 않는다)
+  const unmute = () => {
+    mutedStart = false; sound.hidden = true;
+    vid.muted = false; vid.volume = 1;
+    if (vid.paused) vid.play().catch(() => {});
   };
   const ask = () => {
     if (asking || done) return;
@@ -172,9 +184,10 @@ function showIntroVideo(next) {
   function onKey(e) {
     if (done) return;
     if (looping) { e.preventDefault(); finish(); return; }
+    if (mutedStart) { unmute(); return; }
     if (e.key === 'Escape' && asking) { e.preventDefault(); root.querySelector('.iv-ask .ghost')?.click(); }
   }
-  root.addEventListener('pointerdown', (e) => { if (looping || e.target.closest('.iv-ask, .iv-play')) return; ask(); }); // 영상 중 아무 곳이나 터치: 처음이면 확인 창, 재접속이면 바로 넘어감
+  root.addEventListener('pointerdown', (e) => { if (looping || e.target.closest('.iv-ask, .iv-play')) return; if (mutedStart) { unmute(); return; } ask(); }); // 영상 중 아무 곳이나 터치: 처음이면 확인 창, 재접속이면 바로 넘어감
   vid.addEventListener('ended', startLoop);
   vid.addEventListener('error', finish);
   addEventListener('keydown', onKey, true);
