@@ -10,7 +10,7 @@ export const TEST = new URLSearchParams(location.search).has('test');
 export const rankOn = () => !!RANK_URL && !TEST;
 
 export const CATS = [
-  { id: 'day', name: '📅 일차별 매출', unit: (v) => `₩${v.toLocaleString('ko-KR')}` },
+  { id: 'day', name: '📅 일차별 이익', unit: (v) => `₩${v.toLocaleString('ko-KR')}` },
   { id: 'combo', name: '📐 최고 콤보', unit: (v) => `콤보 ${v}` },
   { id: 'perfect', name: '✨ 완벽한 상자', unit: (v) => `${v}개` },
   { id: 'nets', name: '🧩 전개도 수집', unit: (v) => `${v}/11가지` },

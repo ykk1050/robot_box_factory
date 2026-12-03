@@ -41,7 +41,7 @@ export const EVENTS = { urgent: { chance: 0.15, from: 2 }, regular: { chance: 0.
 // 가방: 테이프 1줄, 스티커 1장, 보호대 1개, 은박 1장이 각각 한 칸
 export const BAG = { base: 30, big: 50 };
 
-// time: 근무 시간(초), every: 주문 간격(초), patience: 손님 기다림(초), target: 목표 매출
+// time: 근무 시간(초), every: 주문 간격(초), patience: 손님 기다림(초), target: 목표 이익(받은 돈 − 쓴 재료비)
 export const DAYS = [
   { title: '첫 출근', items: ['puzzle', 'mug'], time: 330, every: 70, patience: 260, target: 4000,
     intro: ['어서 와요, 신입 택배 기사님! 저는 공장 로봇 박스봇이에요.', '주문을 고르면 작업대에서 골판지에 전개도를 그려 상자를 접고, 물건을 넣어요.', '오늘은 정사각형 6개로 둘러싸인 정육면체 상자만 들어와요. 정육면체도 면 6개, 모서리 12개, 꼭짓점 8개예요.', '테이프 출력기, 스티커 제작기, 포장재 선반을 돌아다니며 재료를 만들어 와서 상자를 포장해요. 재료는 가방에 30칸까지 들어가요. 바닥이나 기계를 톡 누르면 걸어가요!'] },
@@ -72,6 +72,15 @@ export const UPGRADES = [
   { id: 'fast', name: '고속 접기 기계', icon: '⚙️', price: 3000, desc: '전개도를 두 배 빠르게 접어요.' },
   { id: 'sign', name: '반짝 간판', icon: '✨', price: 2500, desc: '손님 팁이 10% 늘어요.' },
 ];
+
+// 재료비 선금: 주문을 받을 때 손님이 먼저 주는 돈. 알뜰하게 만들면 드는 재료비(골판지·테이프나 본드·스티커·포장재)를
+// 넉넉히 덮도록 100원 단위로 올린다 — 시킨 만큼만 정확히 만들면 돈이 모자라지 않는다
+export function depositFor(item, seal = 'tape') {
+  const [a, b, c] = item.d;
+  const join = seal === 'glue' ? 7 * Math.max(a, b, c) * COST.glue : 4 * (a + b + c) * COST.tape;
+  const m = item.sheet * COST.sheet + join + 6 * COST.sticker + (item.fragile ? 8 * COST.guard : 0) + (item.cold ? 6 * COST.foil : 0) + (item.up ? 4 * COST.sticker : 0);
+  return Math.ceil(m / 100) * 100;
+}
 
 export function payFor(item) {
   const [a, b, c] = item.d;

@@ -438,3 +438,11 @@ button { font: inherit; color: inherit; }
 .iv-hint { position: absolute; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; margin: 0; color: #fff; font-size: 16px; text-shadow: 0 2px 4px #000c; animation: ivBlink 2.4s ease-in-out infinite; pointer-events: none; }
 @keyframes ivBlink { 50% { opacity: .45; } }
 .iv-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-height: 64px; padding: 14px 30px; border: 0; border-radius: 99px; background: var(--teal); color: #fff; font: inherit; font-size: 24px; cursor: pointer; box-shadow: 0 4px 0 var(--teal-d); }
+/* 이익 = 받은 돈 − 재료비 (선금 제도) */
+.pill.earn { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; border-radius: 14px; padding: 2px 12px; }
+.pill.earn small { font-size: 12px; color: #6b5a48; }
+.pill.earn b { font-weight: normal; }
+.pill.earn b.neg { color: #c0392b; }
+.tbody small.dep { color: #8a6d1f; }
+.orderpin .deprow { margin: 2px 0; font-family: "Jua", sans-serif; color: #8a6d1f; font-size: 14px; }
+@media (max-width: 900px), (max-height: 600px) { .orderpin .deprow { font-size: 12px; margin: 1px 0; } }

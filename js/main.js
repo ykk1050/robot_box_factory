@@ -1,11 +1,11 @@
 // 로봇 상자 공장 — 택배 주문을 받아 상자를 만들고 트럭에 실어 보내는 경영 게임
-import { ITEMS, CUSTOMERS, COST, BAG, EVENTS, GLUE_CHANCE, GLUE_HINT, OUTFITS, DECOR, DECOR_ONE, dayConfig, UPGRADES, payFor, CONTRACTS, CONTRACT_FROM, contractReward, contractText, contractCount } from './data.js';
+import { ITEMS, CUSTOMERS, COST, BAG, EVENTS, GLUE_CHANCE, GLUE_HINT, OUTFITS, DECOR, DECOR_ONE, dayConfig, UPGRADES, payFor, depositFor, CONTRACTS, CONTRACT_FROM, contractReward, contractText, contractCount } from './data.js';
 import { sfx, pip, chime, coin, comboSound, tick, tapeStart, tapeMove, tapeStop, setAudio, music } from './sound.js';
 import { RANK_URL, RANK_ALL, TEST, rankOn, CATS, call } from './rank.js';
 import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.040';
+export const VERSION = window.BUILD || 'v1.042';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -398,7 +398,7 @@ function showIntro(n) {
     h('p', { class: 'say' }, `📐 전개도 콤보: 앞에서 만든 상자와 다른 유형의 전개도로 이어서 상자를 만들면, 이어진 유형 수에 따라 보너스(최대 ${won(COMBO_MAX)})를 받아요. 같은 유형이 다시 나오면 콤보가 처음부터 다시 시작돼요.`),
     offers.length ? h('p', { class: 'chead' }, '📜 오늘의 계약을 하나 골라요') : null,
     offers.length ? cards : null,
-    h('p', { class: 'goal' }, `🎯 목표 매출 ${won(cfg.target)} · 🚚 트럭 출발까지 ${Math.floor(sec / 60)}분${sec % 60 ? ` ${sec % 60}초` : ''}`),
+    h('p', { class: 'goal' }, `🎯 목표 이익 ${won(cfg.target)} · 🚚 트럭 출발까지 ${Math.floor(sec / 60)}분${sec % 60 ? ` ${sec % 60}초` : ''}`),
     h('div', { class: 'row end wrap' },
       h('button', { class: 'btn ghost', onclick: () => { sfx('click'); ov.remove(); } }, '닫기'),
       !save.tutorialDone ? h('button', { class: 'btn ghost tut-glow', onclick: () => { sfx('click'); ov.remove(); playDay(1, { tutorial: true }); } }, '🎓 먼저 조작 연습') : null,
@@ -493,6 +493,7 @@ async function playDay(n, opts = {}) {
   let timeLeft = cfg.time + (save.up.truck ? 30 : 0);
   const total = timeLeft;
   let earned = 0, done = 0, missed = 0, paused = false, over = false;
+  let got = 0, spent = 0; // 받은 돈(선금·나머지·팁·보너스)과 쓴 재료비(실수로 버린 것 포함). 이익 earned = got − spent
   let orders = [], active = null, spawnIn = 2, orderSeq = 0;
   let where = 'bench', place = 'walk'; // place: walk | cut | work | station | busy
   const inv = { tape: {}, roll: 0, base: 0, side: 0, guard: 0, foil: 0, up: 0 };
@@ -518,9 +519,11 @@ async function playDay(n, opts = {}) {
   if (!tutorial && rankOn() && save.rank) call({ act: 'start', ...rankQ(), day: n }).then((r) => { if (r.ok) rankToken = r.token; else rankStartMsg = r.msg; });
 
   const say = (t, mood = 'talk') => { bubble.className = 'bubble ' + mood; bubble.textContent = t; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
-  const money = (v, why) => {
+  // kind: 'refund'는 받았던 선금을 돌려주는 것(받은 돈이 줄어든다). 그 밖의 음수는 재료비
+  const money = (v, why, kind) => {
     earned += v;
-    if (!tutorial) { save.money = Math.max(0, save.money + v); store(); } // 연습은 저장된 돈을 바꾸지 않는다
+    if (v >= 0 || kind === 'refund') got += v; else spent -= v;
+    if (!tutorial) { save.money += v; store(); } // 연습은 저장된 돈을 바꾸지 않는다
     const f = h('div', { class: 'float ' + (v >= 0 ? 'plus' : 'minus') }, `${v >= 0 ? '+' : '−'}${won(Math.abs(v))}${why ? ' ' + why : ''}`);
     f.style.top = `${fx.children.length * 34}px`; // 돈이 한꺼번에 들어와도 글자가 겹치지 않게
     fx.append(f); setTimeout(() => f.remove(), 1800);
@@ -531,7 +534,7 @@ async function playDay(n, opts = {}) {
   // ---------- HUD ----------
   const timeBar = h('div', { class: 'tbar' }, h('i'));
   const timeTxt = h('span', { class: 'ttxt' });
-  const earnEl = h('span', { class: 'pill' });
+  const earnEl = h('span', { class: 'pill earn' });
   const doneEl = h('span', { class: 'pill' });
   const contractEl = contract ? h('button', { class: 'pill contractpill', title: '오늘의 계약', onclick: () => say(`📜 오늘의 계약: ${contractText(contract)} (${contractDone ? '성공!' : `지금 ${Math.min(contract.need, contractCount(contract, shipLog))}/${contract.need}`}) · 보너스 ${won(contractReward(contract, cfg.target))}`) }) : null;
   const comboEl = h('button', { class: 'pill combo', title: '전개도 유형 보기', onclick: () => openNetGuide() });
@@ -814,7 +817,8 @@ async function playDay(n, opts = {}) {
     timeBar.classList.toggle('hurry', timeLeft < 30);
     const t = Math.max(0, timeLeft);
     timeTxt.textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-    earnEl.textContent = `💰 ${won(earned)} / ${won(cfg.target)}`;
+    earnEl.innerHTML = '';
+    earnEl.append(h('small', {}, `받은 돈 ${won(got)} − 재료비 ${won(spent)}`), h('b', { class: earned < 0 ? 'neg' : '' }, `💰 이익 ${won(earned)} / ${won(cfg.target)}`));
     doneEl.textContent = `📦 ${done}`;
     if (contractEl) { contractEl.textContent = contractDone ? '📜 성공!' : `📜 ${Math.min(contract.need, contractCount(contract, shipLog))}/${contract.need}`; contractEl.classList.toggle('done', contractDone); }
     if (!tutorial && !goalHit && earned >= cfg.target) { goalHit = true; setTimeout(() => { if (!over) { banner('🎯 목표 달성!'); sfx('goal'); confetti(26); } }, 900); }
@@ -939,7 +943,7 @@ async function playDay(n, opts = {}) {
     if (ev === 'regular') cust = '⭐ 단골 ' + cust;
     const base = payFor(item) + (sketch ? 300 : 0) + (seal === 'glue' ? COST.glueBonus : 0);
     const pat = ev === 'urgent' ? Math.round(cfg.patience / 2) : cfg.patience;
-    orders.push({ id: ++orderSeq, item, sketch, seal, ev, cust, pay: ev === 'urgent' ? base * 2 : base, patience: pat, left: pat, mistakes: 0 });
+    orders.push({ id: ++orderSeq, item, sketch, seal, ev, cust, pay: ev === 'urgent' ? base * 2 : base, dep: depositFor(item, seal), paid: 0, patience: pat, left: pat, mistakes: 0 });
     if (ev === 'urgent') say(`⚡ 급한 주문이 들어왔어요! 손님이 오래 못 기다리지만 돈을 2배로 줘요.`);
     else if (ev === 'regular') say(`⭐ 단골 손님 주문이에요! 실수 없이 보내면 팁 ${won(EVENTS.regular.tip)}을 줘요.`);
     sfx('click');
@@ -955,7 +959,7 @@ async function playDay(n, opts = {}) {
         o.el = h('button', { class: 'ticket' + (o.ev ? ' ev-' + o.ev : ''), onclick: () => pickOrder(o) },
           o.ev ? h('span', { class: 'evtag' }, o.ev === 'urgent' ? '⚡ 급한 주문 ×2' : '⭐ 단골') : null,
           h('span', { class: 'temoji' }, o.item.emoji),
-          h('span', { class: 'tbody' }, h('b', {}, o.item.name), h('small', {}, o.sketch ? '📐 겨냥도 주문' : `가로 ${o.item.d[0]} · 세로 ${o.item.d[2]} · 높이 ${o.item.d[1]}`), h('small', { class: 'seal seal-' + o.seal }, o.seal === 'glue' ? `🧴 본드 상자 +${won(COST.glueBonus)}` : '🩹 테이프 상자'), h('small', { class: 'pay' }, won(o.pay) + markIcons(o.item))),
+          h('span', { class: 'tbody' }, h('b', {}, o.item.name), h('small', {}, o.sketch ? '📐 겨냥도 주문' : `가로 ${o.item.d[0]} · 세로 ${o.item.d[2]} · 높이 ${o.item.d[1]}`), h('small', { class: 'seal seal-' + o.seal }, o.seal === 'glue' ? `🧴 본드 상자 +${won(COST.glueBonus)}` : '🩹 테이프 상자'), h('small', { class: 'pay' }, won(o.pay) + markIcons(o.item)), h('small', { class: 'dep' }, `선금 ${won(o.dep)}`)),
           h('span', { class: 'pat' }, o.bar));
       }
       if (!o.el.isConnected) tickets.append(o.el);
@@ -972,6 +976,7 @@ async function playDay(n, opts = {}) {
     o.pinBar = h('i');
     orderPin.append(...[
       h('div', { class: 'row' }, h('span', { class: 'temoji big' }, o.item.emoji), h('div', { class: 'pname' }, h('b', {}, o.item.name), h('small', {}, o.cust)), h('span', { class: 'pay' }, won(o.pay))),
+      h('p', { class: 'deprow' }, `💵 선금 ${won(o.dep)} 받음 · 출고하면 나머지 ${won(o.pay - o.dep)}`),
       o.ev === 'urgent' ? h('p', { class: 'fragile ev' }, '⚡ 급한 주문: 기다리는 시간이 절반, 돈은 2배!') : null,
       o.ev === 'regular' ? h('p', { class: 'fragile ev' }, `⭐ 단골 손님: 실수 없이 보내면 팁 ${won(EVENTS.regular.tip)}`) : null,
       o.sketch ? h('p', { class: 'fragile' }, '📐 겨냥도 주문: 길이를 보고 가로·세로·높이를 찾아요') : null,
@@ -995,7 +1000,9 @@ async function playDay(n, opts = {}) {
     pinOrder(o);
     drawTickets();
     F.showItem(o.item);
-    say(`${o.item.name} 주문! 작업대로 가서 골판지를 재단해요.`);
+    o.paid = o.dep;
+    money(o.dep, '재료비 선금');
+    say(`${o.item.name} 주문! 손님이 재료비 선금 ${won(o.dep)}을 먼저 줬어요. 나머지 ${won(o.pay - o.dep)}은 출고하면 받아요. 작업대로 가서 골판지를 재단해요.`);
     goTo('bench', true);
     tutEv('pick');
   }
@@ -1399,7 +1406,7 @@ async function playDay(n, opts = {}) {
     if (o.loose) pay = Math.round(pay * 0.7 / 100) * 100;
     if (fast) pay += Math.round(o.pay * (save.up.sign ? 0.3 : 0.2) / 100) * 100;
     done++;
-    money(pay, fast ? '빠른 배송 팁!' : o.ev === 'urgent' ? '⚡ 급한 주문 2배!' : '');
+    money(pay - o.paid, (o.paid ? '선금 뺀 나머지' : '') + (fast ? ' · 빠른 배송 팁!' : o.ev === 'urgent' ? ' · ⚡ 급한 주문 2배!' : ''));
     if (o.ev === 'regular' && o.mistakes === 0) setTimeout(() => { if (!over) money(EVENTS.regular.tip, '⭐ 단골 손님 팁!'); }, 900);
     shipLog.push({ ev: o.ev || null, seal: o.seal, t: Math.round(total - timeLeft), item: Object.keys(ITEMS).find((k) => ITEMS[k] === o.item), sketch: o.sketch ? 1 : 0, net: o.net ? o.net.id : null, mistakes: o.mistakes, a: o.area });
     sfx('ok');
@@ -1558,6 +1565,7 @@ async function playDay(n, opts = {}) {
 
   function cancelActive(reason) {
     if (!active) return;
+    if (active.paid) { money(-active.paid, '선금 돌려줌', 'refund'); reason += ` 받았던 선금 ${won(active.paid)}은 돌려줬어요. 이미 쓴 재료비는 돌아오지 않아요.`; active.paid = 0; }
     orders = orders.filter((x) => x !== active);
     active = null;
     pinOrder(null);
@@ -1661,7 +1669,7 @@ async function playDay(n, opts = {}) {
     if (rankLi && save.rank) {
       if (!rankToken) rankLi.textContent = '🏆 ' + (rankStartMsg || '랭킹 서버와 연결이 안 돼서 이번 기록은 올라가지 않아요.');
       else call({ act: 'submit', ...rankQ(), day: n, token: rankToken, log: shipLog, earned, contract: contract ? contract.id : '' }).then((r) => {
-        rankLi.textContent = r.ok ? `🏆 ${n}일차 매출 전체 ${r.myRank}위! (완벽한 상자 ${r.perfect}개 · 최고 콤보 ${r.bestCombo})` : `🏆 ${r.msg}`;
+        rankLi.textContent = r.ok ? `🏆 ${n}일차 이익 전체 ${r.myRank}위! (완벽한 상자 ${r.perfect}개 · 최고 콤보 ${r.bestCombo})` : `🏆 ${r.msg}`;
       });
     }
     const left = bagUsed();
@@ -1670,7 +1678,7 @@ async function playDay(n, opts = {}) {
       h('h2', {}, pass ? '목표 달성! 🎉' : '목표에 조금 모자라요'),
       h('p', { class: 'big-stars' }, '★'.repeat(stars) + '☆'.repeat(3 - stars)),
       h('ul', { class: 'stats' },
-        h('li', {}, `오늘 매출 ${won(earned)} (목표 ${won(cfg.target)}, 재료 값 뺀 금액)`),
+        h('li', { class: 'ledger' }, `받은 돈 ${won(got)} − 쓴 재료비 ${won(spent)} = 오늘 이익 ${won(earned)} (목표 ${won(cfg.target)})`),
         h('li', {}, `보낸 상자 ${done}개 · 놓친 주문 ${missed}개`),
         h('li', {}, `📐 오늘 만든 전개도 유형 ${netsToday.size}가지 · 최고 콤보 ${bestCombo} · 지금까지 모은 유형 ${Object.keys(save.nets || {}).length}/11`),
         contract ? h('li', {}, `📜 계약 「${contractText(contract)}」 ${contractDone ? `성공! +${won(contractReward(contract, cfg.target))}` : `${Math.min(contract.need, contractCount(contract, shipLog))}/${contract.need} — 다음에 다시 도전해요`}`) : null,

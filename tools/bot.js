@@ -4,13 +4,13 @@
 async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 30000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) return false; await wait(200); } return true; };
-  const { ITEMS, payFor } = await import('/js/data.js?v=' + window.BUILD);
+  const { ITEMS, payFor, depositFor } = await import('/js/data.js?v=' + window.BUILD);
   // 가로 a, 높이 b, 세로 c인 직육면체 전개도(가로로 펼친 모양)
   const netFor = ([a, b, c]) => [
     { x: 0, y: b, w: b, h: c }, { x: b, y: b, w: a, h: c }, { x: b + a, y: b, w: b, h: c }, { x: 2 * b + a, y: b, w: a, h: c },
     { x: b, y: 0, w: a, h: b }, { x: b, y: b + c, w: a, h: b },
   ];
-  const result = { 출고: [], 방식: [], 막힘: null };
+  const result = { 출고: [], 방식: [], 돈: [], 막힘: null };
   window.__factory.showTitle();
   await wait(300);
   window.__factory.playDay(5);
@@ -20,8 +20,11 @@ async () => {
     // 다음 주문은 최대 50초 뒤에 온다
     if (!(await until(() => G.orders.length > 0 && G.place === 'walk' && !G.active, 70000))) { result.막힘 = `${key}: 주문이 오지 않음`; return result; }
     const o = G.orders[0];
-    o.item = ITEMS[key]; o.pay = payFor(o.item); o.seal = key === 'mug' ? 'tape' : 'glue'; if (o.el) o.el.remove(); o.el = null;
+    o.item = ITEMS[key]; o.pay = payFor(o.item); o.seal = key === 'mug' ? 'tape' : 'glue'; o.dep = depositFor(o.item, o.seal); if (o.el) o.el.remove(); o.el = null;
+    const m0 = window.__factory.save.money;
     G.pick(o);
+    // 선금: 주문을 받자마자 재료비 선금이 들어온다
+    if (window.__factory.save.money - m0 !== o.dep) { result.막힘 = `${key}: 선금 ${o.dep}이 들어오지 않음 (${window.__factory.save.money - m0})`; return result; }
     if (!(await until(() => G.place === 'cut', 15000))) { result.막힘 = `${key}: 재단기가 열리지 않음`; return result; }
     G.cutter.set(netFor(o.item.d));
     G.doCut();
@@ -60,7 +63,7 @@ async () => {
     if (o.item.up) use('up', G.F.faces.filter((f) => f.role === 'side'));
     G.tryShip();
     if (!(await until(() => G.place === 'walk' && !G.active, 20000))) { result.막힘 = `${key}: 출고되지 않음 (${document.querySelector('.bubble')?.textContent})`; return result; }
-    result.출고.push(key); result.방식.push(o.seal);
+    result.출고.push(key); result.방식.push(o.seal); result.돈.push(document.querySelector('.pill.earn')?.textContent);
   }
   return result;
 }
