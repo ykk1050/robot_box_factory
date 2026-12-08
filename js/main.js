@@ -6,7 +6,7 @@ import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 import { openTruckPuzzle } from './truck.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.048';
+export const VERSION = window.BUILD || 'v1.049';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -1220,8 +1220,13 @@ async function playDay(n, opts = {}) {
       return;
     }
     // 본드 상자는 맞는 전개도를 자른 뒤, 접기 전에 만나는 선분 짝을 모두 찾아 본드를 칠한다
+    // 맞는 전개도: 주문 크기와 같거나, 크기는 달라도 물건이 들어가는 더 큰 직육면체(흔들려서 70%만 받는다).
+    // 더 큰 상자('wrongsize')도 뚜껑을 열고 접어 물건을 넣어야 한다 — 전에는 물건 없이 포장으로 넘어갔다
+    const sorted = (v) => [...v].sort((x, y) => x - y);
+    const roomy = A.valid && A.problem === 'wrongsize' && sorted(A.dims).every((v, k) => v >= sorted(active.item.d)[k]);
+    const good = A.valid && (!A.problem || roomy);
     let glued = [];
-    if (A.valid && !A.problem && active.seal === 'glue') {
+    if (good && active.seal === 'glue') {
       glued = await glueStage(rects, A);
       if (!active || over) return;
     }
@@ -1233,7 +1238,6 @@ async function playDay(n, opts = {}) {
     F.view('pack');
     setSide(h('p', { class: 'hint' }, '골판지를 접는 중…'));
     const fast = save.up.fast ? 0.5 : 1;
-    const good = A.valid && !A.problem;
     say(good ? '밑면과 평행한 면 하나만 열어 두고 접어요!' : '접어 볼게요…');
     await F.fold(1500 * fast, good);
     if (!active || over) return;
@@ -1250,6 +1254,7 @@ async function playDay(n, opts = {}) {
     else if (A.problem === 'extra') fail = `면이 ${A.n}개라 남는 면이 생겼어요. 직육면체의 면은 6개예요.`;
     else if (A.problem === 'misfit') { F.tintFaces(A.misfit, 0xff8a7a); fail = '빨간 면이 맞지 않아요! 직육면체에서 서로 평행한 면은 모양과 크기가 같고, 접었을 때 겹치는 모서리는 길이가 같아야 해요.'; }
     else if (!F.itemFits) fail = `직육면체가 작아서 ${active.item.name}이(가) 안 들어가요! 접어 보니 가로 ${A.dims[0]}cm, 세로 ${A.dims[2]}cm, 높이 ${A.dims[1]}cm예요. 주문서의 길이와 비교해요.`;
+    else if (!good) fail = `${active.item.name}을(를) 상자에 넣지 못했어요. 주문서의 길이와 비교해 다시 그려 봐요.`; // 물건 없이 포장으로 넘어가지 않게
     if (fail) {
       oops(fail + ' (골판지 버림)', 300);
       place = 'cut';
@@ -1270,7 +1275,7 @@ async function playDay(n, opts = {}) {
       if (active.thrift) { const it = active.item; setTimeout(() => { if (active && active.item === it) { banner('✂️ 가장 알뜰한 재단!'); chime(); } }, 700); }
       if (!save.sheets[dk] || active.area < save.sheets[dk]) { save.sheets[dk] = active.area; store(); }
     }
-    if (save.up.die) { save.dies[[...active.item.d].sort((a, b) => a - b).join('x')] = rects; store(); }
+    if (save.up.die && !A.problem) { save.dies[[...active.item.d].sort((a, b) => a - b).join('x')] = rects; store(); }
     active.net = classifyNet(A);
     if (active.net) {
       const t = active.net, again = netChain.some((x) => x.id === t.id);
