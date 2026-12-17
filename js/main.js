@@ -6,7 +6,7 @@ import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 import { openTruckPuzzle } from './truck.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.050';
+export const VERSION = window.BUILD || 'v1.051';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -225,6 +225,30 @@ function titleSparkles(vid) {
   return layer;
 }
 
+// ---------- 하던 근무 이어서 하기 ----------
+// 근무 상태는 save.shift에 돈과 함께 한 번에 저장한다. 시간·쓴 재료비·실수도 그대로 이어지므로 새로고침으로 되돌릴 수 없다.
+// 랭킹 근무표는 근무를 시작할 때 받은 것을 그대로 쓴다(새로 받으면 서버가 '너무 빨리 끝났다'고 거절한다)
+const RANK_LIMIT = 2.8 * 3600 * 1000; // 서버는 시작한 지 3시간이 넘은 근무를 받지 않는다
+const itemKey = (it) => Object.keys(ITEMS).find((k) => ITEMS[k] === it);
+function savedShift() {
+  const s = save.shift;
+  if (!s) return null;
+  const num = (...v) => v.every((x) => Number.isFinite(x));
+  const ok = s.v === 1 && s.day >= 1 && s.day <= save.day && num(s.timeLeft, s.total, s.earned, s.got, s.spent, s.done) && s.inv && s.inv.tape
+    && Array.isArray(s.orders) && s.orders.every((o) => ITEMS[o.key]) && Array.isArray(s.log) && Array.isArray(s.chain);
+  if (!ok) { delete save.shift; store(); return null; }
+  return s;
+}
+const shiftRankLate = (s) => !!s.token && Date.now() - s.rankAt + s.timeLeft * 1000 > RANK_LIMIT;
+function resumeCard() {
+  const s = savedShift();
+  if (!s) return null;
+  const t = Math.max(0, Math.floor(s.timeLeft));
+  return h('div', { class: 'resume' },
+    h('button', { class: 'btn big warn', onclick: () => { sfx('click'); playDay(s.day, { resume: s }); } }, `▶ ${s.day}일차 이어서 하기`),
+    h('p', { class: 'muted' }, `📦 보낸 상자 ${s.done}개 · 💰 이익 ${won(s.earned)} · 🚚 ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} 남음${shiftRankLate(s) ? ' · 오래 지나서 랭킹에는 안 올라가요' : ''}`));
+}
+
 // ---------- 시작 화면 ----------
 function showTitle() {
   leave();
@@ -242,16 +266,18 @@ function showTitle() {
     charBtns.append(h('button', { class: 'charbtn', onclick: () => { sfx('click'); showShop(showTitle, 'outfit'); } }, h('span', { class: 'cem' }, '👕'), `옷장 ${OUTFITS.filter((o) => !o.price || save.owned[o.id]).length}/${OUTFITS.length}`));
   };
   drawChar();
-  app.append(h('div', { class: 'screen title' },
+  const resume = resumeCard();
+  app.append(h('div', { class: 'screen title' + (resume ? ' has-resume' : '') },
     h('div', { class: 'title-box' },
       h('p', { class: 'kicker' }, '5학년 2학기 · 5. 직육면체'),
       h('h1', {}, '로봇 상자 공장'),
       h('p', { class: 'lead' }, '택배 주문이 밀려들어요! 골판지로 상자를 만들어 ', h('br'), '물건을 담고 트럭이 떠나기 전에 출고해요.'),
       h('img', { class: 'hero', src: 'img/robot.webp', alt: '공장 로봇 팔 박스봇' }),
+      resume,
       h('p', { class: 'muted', style: 'margin:0 0 4px' }, '내 캐릭터'),
       charBtns,
       h('div', { class: 'row center wrap', style: 'margin-top:12px' },
-        h('button', { class: 'btn big', onclick: () => { sfx('click'); showIntro(save.day); } }, `${save.day}일차 출근하기`),
+        h('button', { class: 'btn big' + (resume ? ' ghost' : ''), onclick: () => { sfx('click'); showIntro(save.day); } }, `${save.day}일차 ${resume ? '새로 ' : ''}출근하기`),
         h('button', { class: 'btn big ghost', onclick: () => { sfx('click'); showShop(); } }, '🛒 상점'),
         h('button', { class: 'btn big ghost', onclick: () => { sfx('click'); showRanking(); } }, '🏆 랭킹')),
       h('div', { class: 'row center wrap', style: 'margin-top:10px' },
@@ -519,6 +545,7 @@ function showIntro(n) {
     h('p', { class: 'say' }, `📐 전개도 콤보: 앞에서 만든 상자와 다른 유형의 전개도로 이어서 상자를 만들면, 이어진 유형 수에 따라 보너스(최대 ${won(COMBO_MAX)})를 받아요. 같은 유형이 다시 나오면 콤보가 처음부터 다시 시작돼요.`),
     offers.length ? h('p', { class: 'chead' }, '📜 오늘의 계약을 하나 골라요') : null,
     offers.length ? cards : null,
+    save.shift ? h('p', { class: 'hint center' }, `⚠️ 새로 시작하면 하던 ${save.shift.day}일차 근무는 이어서 할 수 없어요.`) : null,
     h('p', { class: 'goal' }, `🎯 목표 이익 ${won(cfg.target)} · 🚚 트럭 출발까지 ${Math.floor(sec / 60)}분${sec % 60 ? ` ${sec % 60}초` : ''}`),
     h('div', { class: 'row end wrap' },
       h('button', { class: 'btn ghost', onclick: () => { sfx('click'); ov.remove(); } }, '닫기'),
@@ -579,6 +606,7 @@ const HAND_SVG = '<svg width="60" height="80" viewBox="0 0 60 80" aria-hidden="t
 // ---------- 근무 ----------
 async function playDay(n, opts = {}) {
   const tutorial = !!opts.tutorial;
+  const R = opts.resume || null; // 이어서 하는 근무의 저장된 상태
   leave();
   app.append(h('div', { class: 'screen title' }, h('p', { class: 'lead' }, '공장 문을 여는 중…')));
   // 파일이 끊기지도 않고 멈추면(약한 와이파이) 45초 뒤 '다시 열기'를 보여 준다
@@ -618,8 +646,9 @@ async function playDay(n, opts = {}) {
   setTimeout(() => { if (F.alive && F.mode === 'walk' && !F.follow) F.view('follow'); }, 2400);
 
   // 상태
+  if (!tutorial && !R) { delete save.shift; store(); } // 새 근무를 시작하면 하던 근무는 버린다
   let timeLeft = cfg.time + (save.up.truck ? 30 : 0);
-  const total = timeLeft;
+  const total = R ? R.total : timeLeft; // 그사이 트럭을 업그레이드해도 출고 시각이 어긋나지 않게
   let earned = 0, done = 0, missed = 0, paused = false, over = false;
   let got = 0, spent = 0; // 받은 돈(선금·나머지·팁·보너스)과 쓴 재료비(실수로 버린 것 포함). 이익 earned = got − spent
   let orders = [], active = null, spawnIn = 2, orderSeq = 0;
@@ -641,9 +670,9 @@ async function playDay(n, opts = {}) {
   const netsToday = new Set();
   // 랭킹: 근무표를 받고, 출고할 때마다 기록을 남긴다(서버가 이 기록으로 점수를 다시 계산한다)
   const shipLog = [];
-  const contract = tutorial ? null : opts.contract || null;
+  const contract = tutorial ? null : R ? CONTRACTS.find((c) => c.id === R.contract) || null : opts.contract || null;
   let contractDone = false;
-  let rankToken = null, rankStartMsg = '';
+  let rankToken = null, rankStartMsg = '', rankAt = 0, rankNick = null;
   // 재미 요소: 연습·점검 봇에서는 저절로 일어나지 않는다(점검은 __game.force로 일으킨다)
   const EV_ON = !tutorial && !TEST;
   const gameT = () => total - timeLeft;
@@ -652,15 +681,72 @@ async function playDay(n, opts = {}) {
   let stationId = null;
   let petStolen = null, petSteals = 0, petCaught = 0, petNext = 40 + Math.random() * 40; // 🐶 장난
   let forceWild = null;                                      // 📦 이상한 물건
-  let truckDone = false, truckBonus = 0, puzzleOpen = false;  // 🚛 트럭 쌓기
-  if (!tutorial && rankOn() && save.rank) call({ act: 'start', ...rankQ(), day: n }).then((r) => { if (r.ok) rankToken = r.token; else rankStartMsg = r.msg; });
+  let truckDone = false, truckBonus = 0, truckOver = false, puzzleOpen = false;  // 🚛 트럭 쌓기
+  function startRank(nick) {
+    rankAt = Date.now(); rankNick = nick;
+    call({ act: 'start', ...rankQ(), nick, day: n }).then((r) => { if (r.ok) rankToken = r.token; else rankStartMsg = r.msg; persist(); });
+  }
+  if (R) {
+    // 근무표와 닉네임은 처음 시작할 때 것 그대로 (그사이 닉네임을 바꿨어도 근무표 주인은 처음 닉네임)
+    if (shiftRankLate(R)) rankStartMsg = '근무를 시작한 지 너무 오래돼서 이번 기록은 올라가지 않아요.';
+    else if (R.token) { rankToken = R.token; rankAt = R.rankAt; rankNick = R.rankNick; }
+    else if (R.rankNick && !R.rankMsg && R.total - R.timeLeft < 12) startRank(R.rankNick); // 근무표를 받기도 전에 꺼졌으면 새로 받는다(서버가 허용하는 15초 안쪽만)
+    else rankStartMsg = R.rankMsg || '랭킹 없이 시작한 근무라 이번 기록은 올라가지 않아요.';
+  } else if (!tutorial && rankOn() && save.rank) startRank(save.rank.nick);
+  // 조금 뒤에 들어오는 보너스. 들어오기 전에 화면이 꺼져도 이어서 할 때 받는다
+  const due = new Set();
+  const later = (ms, v, why) => { const d = { v }; due.add(d); setTimeout(() => { if (!due.delete(d)) return; if (!over || tutorial) money(v, why); }, ms); };
+  // 하던 근무 저장. 만들던 상자는 다시 접어야 하므로 붙인 재료(used)와 골판지·본드 값(sunk)을 적어 두었다가 돌려준다
+  let live = false, savedAt = 0;
+  function snapshot() {
+    const bag = { ...inv, tape: { ...inv.tape } };
+    if (petStolen) petBack(petStolen, bag);
+    return {
+      v: 1, day: n, timeLeft, total, earned, got, spent, done, missed, spawnIn, orderSeq, inv: bag,
+      orders: orders.map((o) => ({ id: o.id, key: itemKey(o.item), sketch: o.sketch, seal: o.seal, ev: o.ev, cust: o.cust, pay: o.pay, dep: o.dep, paid: o.paid, patience: o.patience, left: o.left, mistakes: o.mistakes, on: o === active, used: o.used || [], sunk: o.sunk || 0 })),
+      log: shipLog, chain: netChain.map((t) => t.id), bestCombo, nets: [...netsToday], contract: contract ? contract.id : '', contractDone, goalHit,
+      token: rankToken, rankAt, rankNick, rankMsg: rankStartMsg, due: [...due].reduce((a, d) => a + d.v, 0),
+      perfStreak, feverUntil, breakAt, brokenUntil, petSteals, petCaught, petNext, truckDone, truckBonus, truckOver,
+    };
+  }
+  function persist() {
+    if (tutorial || over || !live) return;
+    savedAt = performance.now();
+    save.shift = snapshot();
+    store();
+  }
+  function restore() {
+    timeLeft = R.timeLeft; earned = R.earned; got = R.got; spent = R.spent; done = R.done; missed = R.missed; spawnIn = R.spawnIn; orderSeq = R.orderSeq;
+    Object.assign(inv, R.inv, { tape: { ...R.inv.tape } });
+    shipLog.push(...R.log);
+    netChain = R.chain.map((id) => NET_TYPES.find((t) => t.id === id)).filter(Boolean);
+    bestCombo = R.bestCombo; R.nets.forEach((id) => netsToday.add(id));
+    contractDone = R.contractDone; goalHit = R.goalHit;
+    ({ perfStreak, feverUntil, breakAt, brokenUntil, petSteals, petCaught, petNext, truckDone, truckBonus, truckOver } = R);
+    let back = 0;
+    orders = R.orders.map(({ key, on, used, sunk, ...o }) => {
+      const x = { ...o, item: ITEMS[key] };
+      if (on) {
+        active = x;
+        used.forEach(([k, len]) => { if (k === 'tape') inv.tape[len] = (inv.tape[len] || 0) + 1; else inv[k] += k === 'roll' ? len : 1; });
+        back = sunk;
+      }
+      return x;
+    });
+    // 골판지·본드 값은 재료비에서 빼고, 밀린 보너스는 받은 돈에 넣는다
+    spent -= back; got += R.due; earned += back + R.due; save.money += back + R.due;
+    if (gameT() < feverUntil) root.classList.add('fever');
+    if (brokenUntil >= 0) navBtns.tape.classList.add('broken');
+    if (active) { prepare(active); pinOrder(active); F.showItem(active.item); }
+    if (truckDone && !truckOver) setTimeout(truckCollapse, 4000);
+  }
 
   const say = (t, mood = 'talk') => { bubble.className = 'bubble ' + mood; bubble.textContent = t; bubble.classList.remove('pop'); void bubble.offsetWidth; bubble.classList.add('pop'); };
   // kind: 'refund'는 받았던 선금을 돌려주는 것(받은 돈이 줄어든다). 그 밖의 음수는 재료비
   const money = (v, why, kind) => {
     earned += v;
     if (v >= 0 || kind === 'refund') got += v; else spent -= v;
-    if (!tutorial) { save.money += v; store(); } // 연습은 저장된 돈을 바꾸지 않는다
+    if (!tutorial) { save.money += v; if (live && !over) persist(); else store(); } // 연습은 저장된 돈을 바꾸지 않는다
     const f = h('div', { class: 'float ' + (v >= 0 ? 'plus' : 'minus') }, `${v >= 0 ? '+' : '−'}${won(Math.abs(v))}${why ? ' ' + why : ''}`);
     f.style.top = `${fx.children.length * 34}px`; // 돈이 한꺼번에 들어와도 글자가 겹치지 않게
     fx.append(f); setTimeout(() => f.remove(), 1800);
@@ -1144,13 +1230,17 @@ async function playDay(n, opts = {}) {
       h('span', { class: 'pat' }, o.pinBar)].filter(Boolean));
     orderPin.classList.remove('hidden');
   }
+  // used: 상자에 붙인 재료, sunk: 이 상자에 쓴 골판지·본드 값 (화면이 꺼지면 돌려줄 것)
+  function prepare(o) {
+    o.phase = 'cut'; o.used = []; o.sunk = 0;
+    o.taped = new Set(); o.guarded = new Set(); o.baseS = new Set(); o.sideS = new Set(); o.foilS = new Set(); o.upS = new Set();
+  }
   function pickOrder(o) {
     if (over || paused) return;
     if (active) { say('지금 주문을 먼저 끝내요. 출고하면 다음 주문을 받을 수 있어요.'); return; }
     sfx('click');
     active = o;
-    o.phase = 'cut';
-    o.taped = new Set(); o.guarded = new Set(); o.baseS = new Set(); o.sideS = new Set(); o.foilS = new Set(); o.upS = new Set();
+    prepare(o);
     if (o.el) o.el.remove();
     pinOrder(o);
     drawTickets();
@@ -1212,6 +1302,7 @@ async function playDay(n, opts = {}) {
     if (place !== 'cut' || !active) return;
     if (tutBlock('cut')) return;
     const rects = cutter.rects.map((r) => ({ ...r }));
+    active.sunk = 0; // 칠하다 그만둔 본드 값은 돌려주지 않는다
     if (!rects.length) { say('먼저 골판지에 면을 그려요.'); return; }
     const A = analyzeNet(rects, active.item.d);
     if (A.problem === 'apart') {
@@ -1267,6 +1358,7 @@ async function playDay(n, opts = {}) {
     active.area = bx ? bx.area : active.item.sheet;
     active.thrift = active.area === active.item.sheet;
     if (!tutorial) {
+      active.sunk += active.area * COST.sheet;
       money(-active.area * COST.sheet, `골판지 ${active.area}칸`);
       const dk = [...active.item.d].sort((a, b) => a - b).join('x');
       save.sheets = save.sheets || {};
@@ -1374,6 +1466,7 @@ async function playDay(n, opts = {}) {
           const c = COLORS[glued.length % COLORS.length];
           color.set(a.id, c); color.set(sg.id, c);
           glued.push(a);
+          active.sunk += a.len * COST.glue;
           money(-a.len * COST.glue, '본드');
           sfx('tape');
           // 겹치는 점도 알려 준다
@@ -1475,7 +1568,7 @@ async function playDay(n, opts = {}) {
       const e = hit.edge;
       if (o.taped.has(e.id)) { say(o.seal === 'glue' ? (e.hinge ? '접힌 모서리라 붙일 필요가 없어요.' : '이 모서리는 본드로 붙였어요.') : '이 모서리는 벌써 붙였어요.'); return; }
       if (!inv.tape[e.len] && inv.roll >= e.len) {
-        inv.roll -= e.len;
+        inv.roll -= e.len; o.used.push(['roll', e.len]);
         o.taped.add(e.id); F.addTape(e, !stroke); if (!stroke) sfx('tape', { rate: 0.95 + Math.random() * 0.1 });
         stuck(o.taped.size, 12, '모서리 12개 완성!');
         drawWorkSide(); tutEv('use'); tutDemoNow();
@@ -1489,20 +1582,20 @@ async function playDay(n, opts = {}) {
         sfx('no');
         return;
       }
-      inv.tape[e.len]--;
+      inv.tape[e.len]--; o.used.push(['tape', e.len]);
       o.taped.add(e.id); F.addTape(e, !stroke); if (!stroke) sfx('tape', { rate: 0.95 + Math.random() * 0.1 });
       stuck(o.taped.size, 12, '모서리 12개 완성!');
     } else if (tool === 'guard' && hit.type === 'corner') {
       if (!o.item.fragile) { say('이 물건은 깨지지 않아서 보호대가 필요 없어요.'); return; }
       if (o.guarded.has(hit.id)) { say('이 꼭짓점에는 벌써 끼웠어요.'); return; }
       if (inv.guard <= 0) { say('보호대가 없어요. 포장재 선반에서 가져와요.', 'sad'); sfx('no'); return; }
-      inv.guard--; o.guarded.add(hit.id); F.addGuard(hit); sfx('click');
+      inv.guard--; o.used.push(['guard']); o.guarded.add(hit.id); F.addGuard(hit); sfx('click');
       stuck(o.guarded.size, 8, '꼭짓점 8개 완성!');
     } else if (tool === 'foil' && hit.type === 'face') {
       if (!o.item.cold) { say('이 물건은 차갑게 보내지 않아서 보냉 은박이 필요 없어요.'); return; }
       if (o.foilS.has(hit.id)) { say('이 면에는 벌써 은박을 붙였어요.'); return; }
       if (inv.foil <= 0) { say('보냉 은박이 없어요. 포장재 선반에서 가져와요.', 'sad'); sfx('no'); return; }
-      inv.foil--; o.foilS.add(hit.id); F.addFoil(hit); sfx('tape');
+      inv.foil--; o.used.push(['foil']); o.foilS.add(hit.id); F.addFoil(hit); sfx('tape');
       stuck(o.foilS.size, 6, '면 6개 완성!');
     } else if (tool === 'up' && hit.type === 'face') {
       if (!o.item.up) { say('이 물건은 "이쪽이 위" 표시가 필요 없어요.'); return; }
@@ -1510,7 +1603,7 @@ async function playDay(n, opts = {}) {
       if (inv.up <= 0) { say('화살표 스티커가 없어요. 스티커 제작기에서 만들어 와요.', 'sad'); sfx('no'); return; }
       inv.up--;
       if (hit.role !== 'side') { oops('여기는 밑면이에요! 화살표는 밑면과 수직인 옆면에 붙여야 위쪽을 가리킬 수 있어요. (스티커 버림)', 0); drawWorkSide(); return; }
-      o.upS.add(hit.id); F.addUpArrow(hit); sfx('tape');
+      o.used.push(['up']); o.upS.add(hit.id); F.addUpArrow(hit); sfx('tape');
       stuck(o.upS.size, 4, '옆면 4개 완성!');
     } else if ((tool === 'base' || tool === 'side') && hit.type === 'face') {
       const isBase = hit.role === 'base' || hit.role === 'base2';
@@ -1524,7 +1617,7 @@ async function playDay(n, opts = {}) {
         drawWorkSide();
         return;
       }
-      set.add(hit.id);
+      o.used.push([want ? 'base' : 'side']); set.add(hit.id);
       F.addSticker(hit, want ? 'stack' : 'care', o.cust); sfx('tape');
       stuck(set.size, want ? 2 : 4, want ? '밑면 2개 완성!' : '옆면 4개 완성!');
     } else return;
@@ -1567,8 +1660,9 @@ async function playDay(n, opts = {}) {
     if (o.loose) pay = Math.round(pay * 0.7 / 100) * 100;
     if (fast) pay += Math.round(o.pay * (save.up.sign ? 0.3 : 0.2) / 100) * 100;
     done++;
+    live = false; // 여기서부터 주문을 치울 때까지는 한 번에 저장한다
     money(pay - o.paid, (o.paid ? '선금 뺀 나머지' : '') + (fast ? ' · 빠른 배송 팁!' : o.ev === 'urgent' ? ' · ⚡ 급한 주문 2배!' : ''));
-    if (o.ev === 'regular' && o.mistakes === 0) setTimeout(() => { if (!over) money(EVENTS.regular.tip, '⭐ 단골 손님 팁!'); }, 900);
+    if (o.ev === 'regular' && o.mistakes === 0) later(900, EVENTS.regular.tip, '⭐ 단골 손님 팁!');
     if (fever) { money(o.pay, '🔥 피버 2배!'); coin(); }
     shipLog.push({ ev: o.ev || null, seal: o.seal, t: tShip, item: Object.keys(ITEMS).find((k) => ITEMS[k] === o.item), sketch: o.sketch ? 1 : 0, net: o.net ? o.net.id : null, mistakes: o.mistakes, a: o.area });
     sfx('ok');
@@ -1596,7 +1690,7 @@ async function playDay(n, opts = {}) {
       if (bonus) {
         comboSound(netChain.length); bump(comboEl);
         if (netChain.length >= 3) banner(`📐 콤보 ×${netChain.length}`);
-        setTimeout(() => { if (!over || tutorial) money(bonus, `📐 전개도 콤보 ×${netChain.length}!`); }, 600);
+        later(600, bonus, `📐 전개도 콤보 ×${netChain.length}!`);
         comboMsg = ` 📐 ${t.name} 전개도로 콤보 ${netChain.length}! 보너스 +${won(bonus)}`;
       } else if (broke && before >= 2) comboMsg = ` 📐 ${t.name} 전개도는 콤보에 이미 있던 유형이라 콤보가 1부터 다시 시작해요.`;
       else comboMsg = ` 📐 ${t.name} 전개도! 다음 상자를 다른 유형으로 접으면 콤보 보너스!`;
@@ -1625,6 +1719,7 @@ async function playDay(n, opts = {}) {
     drawTickets();
     markNav();
     drawHud();
+    live = true; persist(); // 상자를 보낼 때마다 저장
     if (tutorial) { tutEv('ship'); setTimeout(finishTutorial, 1600); }
   }
 
@@ -1819,10 +1914,10 @@ async function playDay(n, opts = {}) {
     say(`앗! ${jo(PET_NAME(), '이', '가')} ${s.icon} ${jo(s.name, '을', '를')} 물고 달아났어요! 뛰어다니는 ${jo(PET_NAME(), '을', '를')} 손가락으로 톡 눌러 잡아요!`, 'sad');
     if (place === 'walk') setSideIdle();
   }
-  function petBack(s) {
-    if (s.k === 'tape') inv.tape[s.len] = (inv.tape[s.len] || 0) + 1;
-    else if (s.k === 'roll') inv.roll += s.amt;
-    else if (s.k !== 'none') inv[s.k]++;
+  function petBack(s, to = inv) {
+    if (s.k === 'tape') to.tape[s.len] = (to.tape[s.len] || 0) + 1;
+    else if (s.k === 'roll') to.roll += s.amt;
+    else if (s.k !== 'none') to[s.k]++;
   }
   function petGiveBack(caught, quiet) {
     const s = petStolen;
@@ -1917,7 +2012,7 @@ async function playDay(n, opts = {}) {
       openTruckPuzzle(root, {
         count: 4, sfx,
         onDone: (sec) => {
-          puzzleOpen = false; lastT = performance.now();
+          puzzleOpen = false; truckOver = true; lastT = performance.now();
           F.cargoRestack();
           if (sec > 0) {
             truckBonus = Math.max(300, Math.min(FUN.truckMax, Math.round((FUN.truckMax - Math.max(0, sec - 20) * 20) / 100) * 100));
@@ -1963,6 +2058,7 @@ async function playDay(n, opts = {}) {
     }
     drawTickets();
     drawHud();
+    if (now - savedAt > 2000) persist();
     if (timeLeft <= 0) endDay();
   }, 250);
 
@@ -1991,7 +2087,7 @@ async function playDay(n, opts = {}) {
       h('div', { class: 'col' },
         h('button', { class: 'btn', onclick: () => { sfx('click'); ov.remove(); paused = false; lastT = performance.now(); } }, '계속하기'),
         tutorial ? null : h('button', { class: 'btn ghost', onclick: () => { sfx('click'); ov.remove(); openDecor(pause); } }, '🎨 공장 꾸미기'),
-        h('button', { class: 'btn ghost', onclick: () => { sfx('click'); playDay(n, opts); } }, tutorial ? '연습 처음부터' : '오늘 처음부터'),
+        h('button', { class: 'btn ghost', onclick: () => { sfx('click'); playDay(n, { tutorial, contract }); } }, tutorial ? '연습 처음부터' : '오늘 처음부터'),
         h('button', { class: 'btn ghost', onclick: () => { sfx('click'); showTitle(); } }, '처음 화면'),
         settingBtns(() => { F.shakeOn = save.shake; })),
       creditLine()));
@@ -2000,6 +2096,7 @@ async function playDay(n, opts = {}) {
 
   async function endDay() {
     if (over) return;
+    persist(); // 트럭이 떠나는 동안 꺼져도 결과는 이어서 볼 수 있게
     over = true;
     clearInterval(timer);
     music.stop(); tapeStop();
@@ -2018,6 +2115,7 @@ async function playDay(n, opts = {}) {
     if (pass) save.day = Math.max(save.day, n + 1);
     save.best[n] = Math.max(save.best[n] || 0, stars);
     if (save.offers) delete save.offers[n];
+    delete save.shift; // 끝난 근무는 다시 열 수 없다(같은 기록을 두 번 올리지 않게)
     const newBadges = tutorial ? [] : checkBadges();
     store();
     sfx(pass ? 'clear' : 'no');
@@ -2026,7 +2124,7 @@ async function playDay(n, opts = {}) {
     const rankLi = !tutorial && rankOn() ? h('li', { class: 'rankline' }, save.rank ? '🏆 랭킹에 올리는 중…' : h('span', {}, '🏆 닉네임이 없어서 이번 기록은 랭킹에 안 올라가요. ', h('button', { class: 'btn small', onclick: (e) => { sfx('click'); const li = e.currentTarget.closest('li'); quickNick(() => { li.textContent = '🏆 닉네임을 만들었어요! 다음 근무부터 랭킹에 올라가요.'; }); } }, '닉네임 만들기'))) : null;
     if (rankLi && save.rank) {
       if (!rankToken) rankLi.textContent = '🏆 ' + (rankStartMsg || '랭킹 서버와 연결이 안 돼서 이번 기록은 올라가지 않아요.');
-      else call({ act: 'submit', ...rankQ(), day: n, token: rankToken, log: shipLog, earned, contract: contract ? contract.id : '', pet: petCaught, truck: truckBonus }).then((r) => {
+      else call({ act: 'submit', ...rankQ(), nick: rankNick, day: n, token: rankToken, log: shipLog, earned, contract: contract ? contract.id : '', pet: petCaught, truck: truckBonus }).then((r) => {
         rankLi.textContent = r.ok ? `🏆 ${n}일차 이익 전체 ${r.myRank}위! (완벽한 상자 ${r.perfect}개 · 최고 콤보 ${r.bestCombo})` : `🏆 ${r.msg}`;
       });
     }
@@ -2049,17 +2147,33 @@ async function playDay(n, opts = {}) {
   }
 
   if (tutorial) root.append(hand);
-  cleanup = () => { over = true; music.stop(); tapeStop(); clearInterval(timer); clearTimeout(demoTimer); F.dispose(); };
+  const hidden = new AbortController();
+  addEventListener('pagehide', persist, { signal: hidden.signal });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); }, { signal: hidden.signal });
+  cleanup = () => { persist(); hidden.abort(); over = true; music.stop(); tapeStop(); clearInterval(timer); clearTimeout(demoTimer); F.dispose(); };
+  if (R) restore();
+  live = true; persist();
   setSideIdle();
   drawHud();
   drawTickets();
   markNav();
   if (tutorial) tutDraw();
+  else if (R) say(active ? `하던 근무를 이어서 해요! ${active.item.name} 상자는 작업대에서 다시 접어요. 붙였던 재료는 가방에 돌려놨어요.` : '하던 근무를 이어서 해요! 주문 쪽지를 눌러요.', 'happy');
   else say(n === 1 ? '곧 첫 주문이 들어와요! 주문 쪽지가 오면 눌러요.' : '오늘도 힘내요! 주문 쪽지를 눌러 시작해요.');
   if (TEST) window.__game = { F, inv, get place() { return place; }, get active() { return active; }, get orders() { return orders; }, pick: pickOrder, get cutter() { return cutter; }, doCut, get tutStep() { return tutStep; }, tutDemo: () => tutDemo(), get netChain() { return netChain; }, goTo, useTool, tryShip, endDay, setTime: (t) => { timeLeft = t; }, force: { fever: () => startFever(gameT()), brk: () => breakTape(), pet: () => petSteal(true), wild: (k) => { forceWild = k || 'ball'; }, truck: () => truckCollapse() }, get fun() { return { feverUntil, perfStreak, brokenUntil, petStolen, petCaught, truckBonus, puzzleOpen, t: gameT() }; } }; // 점검 봇(?test=1)에서만 게임 속을 연다
 }
 
 if (TEST) window.__factory = { save, showTitle, playDay, showShop, music }; // F12에서 게임을 조작하지 못하게, 점검 봇(?test=1)에서만 연다
+// 아래로 쓸어내려도 새로고침되지 않게. 기본은 css의 overscroll-behavior이고, 그걸 모르는 옛 아이패드(iOS 15 이하)는 여기서 막는다
+let pullX = 0, pullY = 0;
+document.addEventListener('touchstart', (e) => { pullX = e.touches[0].clientX; pullY = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (e.touches.length !== 1 || !e.cancelable) return;
+  const dy = e.touches[0].clientY - pullY;
+  if (dy < 8 || dy < Math.abs(e.touches[0].clientX - pullX)) return;
+  for (let el = e.target; el && el.nodeType === 1; el = el.parentElement) if (el.scrollTop > 0) return; // 위로 올릴 내용이 남은 목록은 그대로 움직인다
+  e.preventDefault();
+}, { passive: false });
 try { sessionStorage.removeItem('rbf-reload'); } catch (_) { /* 무시 */ }
 if (TEST) showTitle(); else showIntroVideo(showTitle); // 점검 봇(?test=1)은 인트로 없이 시작
 setTimeout(() => loadWork().catch(() => {}), 600);

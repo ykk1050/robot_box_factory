@@ -16,7 +16,7 @@
   --glass: #fffaf1ee;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; height: 100%; touch-action: manipulation; overscroll-behavior: none; /* 아래로 쓸어도 새로고침되지 않게 */ -webkit-text-size-adjust: 100%; }
 body {
   background: var(--bg);
   background-image: repeating-linear-gradient(90deg, #0000 0 38px, #00000008 38px 40px);
@@ -86,6 +86,8 @@ button { font: inherit; color: inherit; }
 .intro-head { display: flex; gap: 12px; align-items: center; }
 .intro-head img { width: 84px; height: 84px; object-fit: contain; }
 .say { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin: 8px 0; font-size: 17px; line-height: 1.55; }
+.resume { margin: 4px 0 10px; }
+.resume .muted { margin: 4px 0 0; }
 .goal { font-family: "Jua", sans-serif; font-size: 18px; color: var(--teal-d); }
 .big-card { max-width: 600px; }
 .big-stars { font-size: 48px; color: var(--yellow); text-shadow: 0 2px 0 #b8860b; margin: 0; }
@@ -354,6 +356,7 @@ button { font: inherit; color: inherit; }
 @media (max-height: 820px) and (min-width: 700px) {
   .title { padding: 8px 16px; }
   .title .hero { width: min(150px, 13.5vh); margin-bottom: 4px; }
+  .title.has-resume .hero { display: none; } /* 이어서 하기 버튼 자리 */
   .title h1 { font-size: 52px; margin: 0; }
   .title .lead { margin: 6px 0; }
   .title .kicker { margin: 0; }
