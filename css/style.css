@@ -490,6 +490,7 @@ button { font: inherit; color: inherit; }
 .catchme { position: absolute; z-index: 8; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 4px dashed #8e5bd6; background: #ffffff55; font-size: 44px; line-height: 1; cursor: pointer; touch-action: manipulation; animation: catchSpin 1.2s linear infinite; }
 @keyframes catchSpin { to { transform: rotate(360deg); } }
 /* 🚛 트럭 쌓기 퍼즐 */
+.overlay.glbox { z-index: 80; }
 .overlay.tp { z-index: 60; touch-action: none; }
 .tp-card { max-width: 900px; padding: 14px 18px; }
 .tp-head { display: flex; align-items: center; gap: 12px; }

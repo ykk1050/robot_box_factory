@@ -1404,6 +1404,9 @@ export class Factory {
     });
   }
 
+  // 패드가 메모리를 아끼려고 3D 그래픽을 끊었는가
+  get lost() { return this.renderer.getContext().isContextLost(); }
+
   dispose() {
     this.alive = false;
     cancelAnimationFrame(this.raf);

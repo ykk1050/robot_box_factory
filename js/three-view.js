@@ -7,6 +7,8 @@ export const INK = 0x3b2a1e;
 
 let sharedRenderer = null;
 export function getRenderer() {
+  // 패드가 그래픽을 끊은 채 돌려주지 않았으면 새로 만든다
+  if (sharedRenderer && sharedRenderer.getContext().isContextLost()) { sharedRenderer.dispose(); sharedRenderer.domElement.remove(); sharedRenderer = null; }
   if (!sharedRenderer) {
     sharedRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     sharedRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));

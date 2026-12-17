@@ -6,7 +6,7 @@ import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 import { openTruckPuzzle } from './truck.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.051';
+export const VERSION = window.BUILD || 'v1.052';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
@@ -604,6 +604,7 @@ const TUT_NET = [[1, 0], [0, 1], [1, 1], [2, 1], [3, 1], [1, 2]].map(([x, y]) =>
 const HAND_SVG = '<svg width="60" height="80" viewBox="0 0 60 80" aria-hidden="true"><rect x="22" y="2" width="14" height="44" rx="7"/><rect x="34" y="26" width="12" height="22" rx="6"/><rect x="44" y="30" width="11" height="20" rx="5.5"/><rect x="15" y="34" width="40" height="32" rx="12"/><rect x="4" y="36" width="12" height="26" rx="6" transform="rotate(-28 10 49)"/><rect x="20" y="62" width="28" height="16" rx="4"/></svg>';
 
 // ---------- 근무 ----------
+let glRebuilds = 0; // 그래픽이 끊겨 공장을 새로 연 횟수(계속 끊기면 '다시 열기'를 보여 준다)
 async function playDay(n, opts = {}) {
   const tutorial = !!opts.tutorial;
   const R = opts.resume || null; // 이어서 하는 근무의 저장된 상태
@@ -637,7 +638,13 @@ async function playDay(n, opts = {}) {
   if (tutorial) root.classList.add('tut');
   app.append(root);
   const outfit = OUTFITS.find((o) => o.id === save.char) || OUTFITS[0];
-  const F = new Factory(gl, { character: outfit.model, characterScale: outfit.scale || 1, walkSpeed: save.up.shoes ? 3.5 : 2.2, decor: save.decor || {}, netTypes: NET_TYPES, petModels: Object.fromEntries(DECOR.filter((d) => d.model).map((d) => [d.id, [d.model, d.scale]])) });
+  let F;
+  try { F = new Factory(gl, { character: outfit.model, characterScale: outfit.scale || 1, walkSpeed: save.up.shoes ? 3.5 : 2.2, decor: save.decor || {}, netTypes: NET_TYPES, petModels: Object.fromEntries(DECOR.filter((d) => d.model).map((d) => [d.id, [d.model, d.scale]])) }); } catch (e) {
+    console.warn('3D 화면을 열지 못함', e);
+    app.innerHTML = '';
+    app.append(h('div', { class: 'screen title' }, h('div', { class: 'card' }, h('p', {}, `3D 화면을 열지 못했어요. 다른 앱을 닫고 다시 열어 주세요.${save.shift ? ' 하던 근무는 저장해 뒀어요.' : ''}`), h('button', { class: 'btn', onclick: () => location.reload() }, '다시 열기'))));
+    return;
+  }
   // 근무 시작: 공장 전체를 잠깐 비춘 뒤 기사에게 다가간다 (꾸민 공장도 한눈에)
   F.shakeOn = save.shake;
   F.onDoor = () => sfx('door');
@@ -1958,7 +1965,7 @@ async function playDay(n, opts = {}) {
       });
       const iv = setInterval(() => {
         const now = performance.now();
-        if (!paused) used += now - last;
+        if (!paused && !glBox) used += now - last;
         last = now;
         if (!active || over) { F.itemJiggle(false); fin(false); return; }
         bar.style.transform = `scaleX(${Math.max(0, 1 - used / LIM)})`;
@@ -2026,10 +2033,42 @@ async function playDay(n, opts = {}) {
     }, 1400);
   }
 
+  // ---------- 그래픽 끊김 ----------
+  // 패드가 3D 그래픽을 끊으면(메모리 부족, 다른 앱에 다녀옴) 시간을 멈추고 기다린다. 돌아오면 three.js가 저절로 다시 그린다.
+  // 4초가 지나도 안 돌아오면 근무를 저장하고 공장을 새로 연다. 새로 열어도 자꾸 끊기면 '다시 열기'를 보여 준다
+  let glBox = null, glSince = 0;
+  function glTick(now) {
+    if (!F.lost) {
+      if (glBox) { glBox.remove(); glBox = null; lastT = now; say('공장이 다시 나왔어요! 이어서 해요.', 'happy'); }
+      return false;
+    }
+    if (!glBox) {
+      persist();
+      glSince = now;
+      glBox = h('div', { class: 'overlay glbox' }, h('div', { class: 'card center' }, h('h2', {}, '🔌 공장 화면이 잠깐 꺼졌어요'), h('p', {}, '다시 켜는 중이에요. 시간은 멈춰 있으니 걱정하지 마세요!')));
+      root.append(glBox);
+    }
+    if (document.hidden) glSince = now;
+    if (now - glSince < 4000) return true;
+    glSince = Infinity;
+    if (glRebuilds >= 2) {
+      glBox.querySelector('p').remove();
+      glBox.firstChild.append(h('p', {}, `화면이 자꾸 꺼져요. 다른 앱을 닫고 다시 열어 주세요.${tutorial ? '' : ' 하던 근무는 저장해 뒀어요.'}`), h('button', { class: 'btn big', onclick: () => location.reload() }, '다시 열기'));
+      return true;
+    }
+    glRebuilds++;
+    const hold = paused; // 쉬는 중이었으면 새로 연 뒤에도 쉬는 화면으로
+    persist();
+    const s = tutorial ? null : savedShift();
+    if (tutorial || s) playDay(n, tutorial ? { tutorial } : { resume: s, hold }); else showTitle();
+    return true;
+  }
+
   // ---------- 시간 ----------
   let lastT = performance.now();
   const timer = setInterval(() => {
     const now = performance.now();
+    if (glTick(now)) { music.duck(true); return; }
     const dt = Math.min(1, (now - lastT) / 1000);
     lastT = now;
     music.duck(paused || puzzleOpen);
@@ -2160,6 +2199,7 @@ async function playDay(n, opts = {}) {
   if (tutorial) tutDraw();
   else if (R) say(active ? `하던 근무를 이어서 해요! ${active.item.name} 상자는 작업대에서 다시 접어요. 붙였던 재료는 가방에 돌려놨어요.` : '하던 근무를 이어서 해요! 주문 쪽지를 눌러요.', 'happy');
   else say(n === 1 ? '곧 첫 주문이 들어와요! 주문 쪽지가 오면 눌러요.' : '오늘도 힘내요! 주문 쪽지를 눌러 시작해요.');
+  if (opts.hold) pause();
   if (TEST) window.__game = { F, inv, get place() { return place; }, get active() { return active; }, get orders() { return orders; }, pick: pickOrder, get cutter() { return cutter; }, doCut, get tutStep() { return tutStep; }, tutDemo: () => tutDemo(), get netChain() { return netChain; }, goTo, useTool, tryShip, endDay, setTime: (t) => { timeLeft = t; }, force: { fever: () => startFever(gameT()), brk: () => breakTape(), pet: () => petSteal(true), wild: (k) => { forceWild = k || 'ball'; }, truck: () => truckCollapse() }, get fun() { return { feverUntil, perfStreak, brokenUntil, petStolen, petCaught, truckBonus, puzzleOpen, t: gameT() }; } }; // 점검 봇(?test=1)에서만 게임 속을 연다
 }
 
