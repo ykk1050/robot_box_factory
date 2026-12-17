@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { getRenderer, textSprite } from './three-view.js';
 import { makeFoldRig, boxEdges } from './net.js';
+import { grab } from './load.js';
 
 const U = 0.1;          // 1cm 칸 = 0.1m (상자가 진짜 택배 크기로 보이게)
 const TABLE_Y = 0.82;
@@ -25,22 +26,17 @@ const PART_COL = { 'wall-mint': 0xbfe3d0, 'wall-peach': 0xf3c9b4, 'wall-sky': 0x
 const TABLE_COL = { 'table-white': 0xf3efe6, 'table-mint': 0x8fd3bf, 'table-gold': 0xe7b93a };
 const noRay = (o) => o.traverse((m) => { m.raycast = () => {}; }); // 꾸미기는 눌러도 바닥을 누른 것처럼
 
-// 모델 받기: 학교 와이파이에서 잠깐 끊기거나 멈춰도 쉬었다가 다시 받는다(모두 5번)
-async function loadGLB(file, alive = () => true) {
-  for (let i = 0; ; i++) {
-    let timer;
-    try {
-      return await Promise.race([
-        // three.js는 같은 주소를 받는 중이면 거기에 붙으므로, 다시 받을 때는 주소를 다르게 한다
-        new GLTFLoader().loadAsync(`models/${file}.glb${i ? `?r=${i}` : ''}`),
-        new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('시간 초과')), 25000); }),
-      ]);
-    } catch (e) {
-      if (i >= 4 || !alive()) throw e;
-      await new Promise((r) => setTimeout(r, Math.min(6000, 600 * 2 ** i)));
-      if (!alive()) throw e;
-    } finally { clearTimeout(timer); }
+// 모델 받기: 학교 와이파이에서 잠깐 끊기거나 멈춰도 다시 받는다. 같은 모델을 동시에 부르면 한 번만 받는다
+const getting = new Map();
+function loadGLB(file) {
+  let p = getting.get(file);
+  if (!p) {
+    p = grab(`models/${file}.glb`);
+    getting.set(file, p);
+    const end = () => getting.delete(file);
+    p.then(end, end);
   }
+  return p.then((buf) => new GLTFLoader().parseAsync(buf, 'models/'));
 }
 
 function canvasTex(w, h, draw) {
@@ -277,7 +273,7 @@ export class Factory {
   _decorModel(file, x, y, z, ry = 0, scale = 1) {
     const root = this.decorRoot;
     this._glb = this._glb || {};
-    const p = this._glb[file] || (this._glb[file] = this._playerReady.then(() => loadGLB(file, () => this.alive)));
+    const p = this._glb[file] || (this._glb[file] = this._playerReady.then(() => loadGLB(file)));
     p.catch(() => { if (this._glb[file] === p) delete this._glb[file]; }); // 끝내 실패하면 다음에 꾸밀 때 새로 받는다
     return p.then((g) => {
       if (!this.alive || root !== this.decorRoot) return null;
@@ -510,7 +506,7 @@ export class Factory {
   async _loadModels(character) {
     const put = async (file, x, y, z, ry = 0) => {
       try {
-        const g = await loadGLB(file, () => this.alive);
+        const g = await loadGLB(file);
         if (!this.alive) return null;
         g.scene.position.set(x, y, z);
         g.scene.rotation.y = ry;

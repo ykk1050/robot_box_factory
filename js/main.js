@@ -4,27 +4,18 @@ import { sfx, pip, chime, coin, comboSound, tick, tapeStart, tapeMove, tapeStop,
 import { RANK_URL, RANK_ALL, TEST, rankOn, CATS, call } from './rank.js';
 import { NICK, NICK_WORDS, NICK_STEPS } from './nickwords.js';
 import { openTruckPuzzle } from './truck.js';
+import { grab } from './load.js';
 
 // 게임 버전은 index.html의 window.BUILD 하나에서 고친다(+0.001). 파일 캐시 갱신에도 같은 값을 쓴다.
-export const VERSION = window.BUILD || 'v1.052';
+export const VERSION = window.BUILD || 'v1.053';
 
 // 3D·전개도 모듈은 근무를 시작할 때 불러온다(시작 화면이 3D 라이브러리를 기다리지 않게)
 let analyzeNet, netBoundary, netLines, Cutter, boxPicture, sketchPicture, STATIONS, classifyNet, NET_TYPES, NET_GROUPS, netTypePicture;
 // 학교 와이파이에서 파일 하나가 잠깐 끊겨도 멈추지 않게, 실패하면 잠깐 쉬었다가 3번까지 다시 받는다
-// import()는 응답 없이 멈추면 끊을 수 없으므로, 먼저 fetch로 받아 두고(8초 넘게 걸리면 끊고 다시) 그다음에 import한다
+// import()는 응답 없이 멈추면 끊을 수 없으므로, 먼저 grab으로 받아 두고(받다가 멈추면 끊고 다시) 그다음에 import한다
 const WORK_FILES = [...['factory', 'net', 'cutter', 'nettype', 'three-view'].map((f) => `js/${f}.js?v=${VERSION}`),
   'vendor/three.module.js', 'vendor/three.core.js', 'vendor/addons/loaders/GLTFLoader.js', 'vendor/addons/utils/BufferGeometryUtils.js', 'vendor/addons/utils/SkeletonUtils.js'];
-async function warm(url) {
-  for (let i = 0; i < 5; i++) {
-    const ac = new AbortController();
-    const t = setTimeout(() => ac.abort(), 8000 + i * 4000);
-    try {
-      const r = await fetch(url, { signal: ac.signal });
-      if (r.ok) { await r.text(); return; }
-    } catch (_) { /* 다시 받는다 */ } finally { clearTimeout(t); }
-    await new Promise((r) => setTimeout(r, 400 * (i + 1)));
-  }
-}
+const warm = (url) => grab(url).catch(() => {});
 let workPromise = null;
 const loadWork = () => {
   if (workPromise) return workPromise;
